@@ -45,11 +45,24 @@
     html.orbiz-winter .orbiz-flurry{display:block;inset:0;overflow:hidden}
     .orbiz-flurry i{position:absolute;top:-8px;width:4px;height:4px;border-radius:50%;background:#c2dfdf;box-shadow:0 0 2px #87afa9;animation:orbiz-flake var(--time) linear infinite;animation-delay:var(--delay)}
     @keyframes orbiz-flake{from{transform:translate(0,0);opacity:0}15%,70%{opacity:.7}to{transform:translate(27px,var(--fall,290px));opacity:0}}
+
+    .orbiz-sky,.orbiz-guests{display:none;pointer-events:none}
+    html.orbiz-winter .orbiz-sky{display:block;position:fixed;inset:0;pointer-events:none;z-index:18;overflow:hidden}
+    html.orbiz-winter .orbiz-sky .orbiz-flurry i{--fall:105vh;box-shadow:0 0 3px #8caabd}
+    html.orbiz-winter .orbiz-sky .orbiz-flurry{opacity:.59}
+    html.orbiz-winter .orbiz-cane{display:block;position:absolute;width:clamp(22px,4vw,56px);aspect-ratio:7/9;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2270%22%20height%3D%2290%22%20viewBox%3D%220%200%2070%2090%22%3E%3Cg%20transform%3D%22rotate(-21%2034%2044)%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M25%2079V24a14%2014%200%200%201%2028%200v7%22%20stroke%3D%22%2357343b%22%20stroke-width%3D%2216%22%2F%3E%3Cpath%20d%3D%22M25%2079V24a14%2014%200%200%201%2028%200v7%22%20stroke%3D%22%23fff1d9%22%20stroke-width%3D%2213%22%2F%3E%3Cpath%20d%3D%22M25%2079V24a14%2014%200%200%201%2028%200v7%22%20stroke%3D%22%23c93649%22%20stroke-width%3D%2213%22%20stroke-dasharray%3D%224%2012%22%2F%3E%3Cpath%20d%3D%22M22%2075V24a17%2017%200%200%201%2013-16%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.55%22%20stroke-width%3D%222%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22m25%2050-16-3%206%2013%2013-6%2015%201%202-12z%22%20fill%3D%22%23287c6c%22%2F%3E%3Ccircle%20cx%3D%2227%22%20cy%3D%2251%22%20r%3D%224%22%20fill%3D%22%23ffd675%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat;opacity:.95}
+    .orbiz-cane:nth-of-type(1){top:44px;left:-9px}.orbiz-cane:nth-of-type(2){top:44px;right:-9px;transform:scaleX(-1)}
+    .orbiz-cane:nth-of-type(3){bottom:0;left:-8px;transform:rotate(-18deg)}.orbiz-cane:nth-of-type(4){bottom:0;right:-8px;transform:scaleX(-1) rotate(-18deg)}
+    html.orbiz-winter .panel-head .orbiz-lights,html.orbiz-winter .library-head .orbiz-lights{bottom:-5px;height:12px;background-size:96px 12px}
+    html.orbiz-winter .topbar .orbiz-lights{background-size:120px 16px}
+    html.orbiz-winter .orbiz-guests{position:absolute;display:block;z-index:1;right:min(20%,100px);bottom:0;width:min(22%,115px);height:auto;image-rendering:pixelated}
+    @media(max-width:640px){html.orbiz-winter .orbiz-cane{width:24px;opacity:.7}.orbiz-sky .orbiz-flurry{opacity:.4}}
+
     @media(prefers-reduced-motion:reduce){.orbiz-flurry i{animation:none;top:var(--still);opacity:.6}}
   `;
   document.head.append(style);
   function layer(parent, name) {
-    if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+    if (parent !== document.body && !parent.classList.contains('orbiz-sky') && getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
     const node = document.createElement('span');
     node.className = name;
     node.setAttribute('aria-hidden', 'true');
@@ -58,8 +71,20 @@
   }
   layer(header, 'orbiz-lights');
   layer(scene, 'orbiz-woods');
-  for (const section of document.querySelectorAll('.library-head, .stage-info, .collection .categories h2')) layer(section, 'orbiz-lights');
-  const snow = layer(scene, 'orbiz-flurry');
+  for (const section of document.querySelectorAll('.library-head, .palette-panel .panel-head, .script-panel .panel-head, .stage-panel .panel-head, .sprites-panel .panel-head')) layer(section, 'orbiz-lights');
+  const sky = layer(document.body, 'orbiz-sky');
+  const snow = layer(sky, 'orbiz-flurry');
+  for (let i=0; i<4; i++) layer(sky,'orbiz-cane');
+  const guests=document.createElement('canvas');
+  guests.className='orbiz-guests';
+  guests.width=130; guests.height=76;
+  guests.setAttribute('aria-hidden','true');
+  scene.prepend(guests);
+  const ctx=guests.getContext('2d');
+  if(ctx && window.PixelArt){
+    window.PixelArt.drawSprite(ctx,'winter-santa',44,73,68,'idle',0,1);
+    window.PixelArt.drawSprite(ctx,'winter-deer',92,73,57,'idle',0,-1);
+  }
   for (let i=0; i<44; i++) {
     const flake = document.createElement('i');
     flake.style.cssText = 'left:' + ((i*37)%100) + '%;--time:' + (6+i%5) + 's;--delay:-' + (i*1.71) + 's;--still:' + (i*13%87) + '%';
@@ -77,8 +102,8 @@
     button.setAttribute('aria-pressed', String(enabled));
     button.title = (enabled ? 'Выключить' : 'Включить') + ' новогоднюю тему';
   }
-  let saved = false;
-  try { saved = localStorage.getItem(key) === 'on'; } catch {}
+  let saved = true;
+  try { saved = localStorage.getItem(key) !== 'off'; } catch {}
   show(saved);
   button.onclick = () => {
     const enabled = button.getAttribute('aria-pressed') !== 'true';
