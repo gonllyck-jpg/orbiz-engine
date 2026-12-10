@@ -1,0 +1,90 @@
+/* Keep the same category colors in the palette, scripts and drag preview. */
+:root[data-appearance="classic"] {
+  --page:#f0f3f5; --top:#fff; --surface:#fff; --sub:#eef2f6;
+  --canvas:#f7f9fb; --line:#cbd5df; --faint:#e4eaf0; --dots:#c6d3e1;
+  --ink:#233041; --muted:#4e6073; --dim:#586b80; --thumb:#e9eff5;
+  --accent:#214f9b; --focus:#225ebc; --accent-pane:#e8effb;
+  --glass-edge:var(--line); --glass-control:var(--sub);
+}
+:root[data-appearance="glass"] {
+  --page:#202931; --top:#26313a; --surface:#2c3742; --sub:#354351;
+  --canvas:#242f3a; --line:#465668; --faint:#3c4a59; --dots:#43566a;
+  --ink:#f2f6fb; --muted:#c0ccda; --dim:#a7b6c8; --thumb:#344354;
+  --accent:#bdd6ff; --focus:#a8cdff; --accent-pane:#354d67;
+  --glass-edge:var(--line); --glass-control:var(--sub);
+  --glass-sheen:transparent;
+}
+:root[data-appearance] body { background:var(--page); }
+:root[data-appearance] :is(.topbar,.panel,.context-menu,dialog) {
+  background:var(--surface); border-color:var(--line);
+  border-radius:6px; backdrop-filter:none; box-shadow:none;
+}
+:root[data-appearance] .topbar { background:var(--top); border-radius:0; }
+:root[data-appearance] .topbar nav { background:transparent; border:0; box-shadow:none; }
+:root[data-appearance] .workspace { background-color:var(--canvas); }
+:root[data-appearance] :is(.run,.primary) { background:#235596; color:white; box-shadow:none; }
+:root[data-appearance] :is(.run,.primary):hover { background:#194579; }
+:root[data-appearance] .run-active { box-shadow:0 0 0 2px var(--focus); }
+:root[data-appearance] .palette-panel .cat-button.selected {
+  background:var(--accent-pane); color:var(--ink); outline-color:var(--line);
+}
+
+.cat-motion { --family:#285a9c; }
+.cat-looks { --family:#6944a3; }
+.cat-events { --family:#986116; }
+.cat-control { --family:#a24a24; }
+.cat-presets { --family:#286f62; }
+.cat-sound { --family:#963f75; }
+.cat-sensing { --family:#226a85; }
+.cat-data { --family:#834637; }
+.cat-logic { --family:#536827; }
+.cat-operators { --family:#376c36; }
+.cat-lists { --family:#9a424e; }
+.cat-pen { --family:#236a73; }
+.cat-custom { --family:#75517e; }
+:root[data-appearance] .cat-button .dot { background:var(--family,var(--accent)); flex:none; }
+:root[data-appearance="glass"] .cat-button .dot {
+  background:color-mix(in srgb,var(--family,var(--accent)),white 43%);
+}
+
+:root[data-appearance] :is(.palette-body #palette,#scripts,.drag-preview) :is(.block,.reporter),
+:root[data-appearance] :is(.palette-body #palette,#scripts,.drag-preview) .block.hat {
+  --c:var(--family,#53667e);
+  --d:color-mix(in srgb,var(--c),black 24%);
+  background:var(--c); border-color:var(--d); color:white;
+  font-weight:650; box-shadow:none;
+}
+:root[data-appearance] :is(.palette-body #palette,#scripts,.drag-preview) :is(.block,.reporter):hover {
+  background:color-mix(in srgb,var(--c),white 8%);
+}
+:root[data-appearance] :is(.palette-body #palette,#scripts,.drag-preview) .block :is(.field-preview,input,select,.ref-chip) {
+  background-color:#0004; border-color:#ffffff69; color:white;
+}
+:root[data-appearance] .block select option { background:#263847; color:white; }
+:root[data-appearance] :is(#scripts,.drag-preview) .block.executing { box-shadow:inset 0 0 0 2px #e5f8c0; }
+:root[data-appearance] :is(.branch.control,.branch.logic,.branch.sensing) .branch-else { color:white; }
+:root[data-appearance] .branch.control { --branch:#a24a24; }
+:root[data-appearance] .branch.logic { --branch:#536827; }
+:root[data-appearance] .branch.sensing { --branch:#226a85; }
+:root[data-appearance] .branch.lists { --branch:#9a424e; }
+:root[data-appearance] .preset-card { border-left-color:#398575; }
+:root[data-appearance] .appearance-sample { background:#dde9f5; }
+:root[data-appearance] [data-mode="glass"] .appearance-sample { background:#253441; }
+:root[data-appearance] [data-mode="glass"] .appearance-sample i { background:#435668; box-shadow:none; border-radius:2px; backdrop-filter:none; }
+.ecosystem-link{display:inline-flex;align-items:center;text-decoration:none}@media(max-width:530px){.topbar nav .ecosystem-link{padding-inline:3px}}
+.community-library{display:inline-flex;align-items:center;gap:6px;color:var(--accent);border-color:var(--line);background:var(--accent-pane);text-decoration:none;padding:5px 8px;white-space:nowrap}.community-library:hover{outline:1px solid var(--focus)}
+:root[data-accent=violet]{--theme-accent:#6541b6;--theme-tint:#bda0fb}
+:root[data-accent=teal]{--theme-accent:#126b62;--theme-tint:#8cddd0}
+:root[data-accent=amber]{--theme-accent:#885313;--theme-tint:#ffc678}
+:root[data-accent=rose]{--theme-accent:#963458;--theme-tint:#f6a0c1}
+:root[data-accent=slate]{--theme-accent:#4a5266;--theme-tint:#c0c6d6}
+:root[data-appearance=classic][data-accent]:not([data-accent=default]){--accent:var(--theme-accent);--focus:var(--theme-accent);--accent-pane:color-mix(in srgb,var(--theme-accent) 9%,white)}
+:root[data-appearance=glass][data-accent]:not([data-accent=default]){--accent:var(--theme-tint);--focus:var(--theme-tint);--accent-pane:color-mix(in srgb,var(--theme-tint) 21%,var(--surface))}
+:root[data-appearance][data-accent]:not([data-accent=default]) :is(.run,.primary){background:var(--theme-accent);color:white}
+:root[data-grid=lines] .workspace{background-image:linear-gradient(to right,var(--dots) 1px,transparent 1px),linear-gradient(to bottom,var(--dots) 1px,transparent 1px);background-size:20px 20px}
+:root[data-grid=plain] .workspace{background-image:none}
+:root[data-appearance][data-density=compact] :is(#scripts,#palette,.drag-preview) .block{min-height:26px;padding-block:3px;font-size:12px}
+:root[data-appearance][data-density=roomy] :is(#scripts,#palette,.drag-preview) .block{min-height:38px;padding-block:7px;font-size:14px}
+:root[data-appearance] :is(#scripts,.drag-preview) .variable-chip{border-radius:999px;padding-inline:12px;min-height:26px;cursor:grab}
+:root[data-appearance] :is(#scripts,.drag-preview) .variable-chip::before{content:'ƒ';font-weight:650;opacity:.75}
+:root[data-appearance] :is(#scripts,.drag-preview) .variable-chip::after{display:none}

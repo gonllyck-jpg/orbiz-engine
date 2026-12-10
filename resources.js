@@ -1,0 +1,299 @@
+'use strict';
+
+let projectDB;
+const imageCache=new Map();
+function openProjectDB(){
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open('orbiz-studio',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('studio');
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+    request.onblocked=()=>reject(Error('Хранилище занято'));
+  });
+}
+function readProjects(){
+  return new Promise((resolve,reject)=>{
+    const request=projectDB.transaction('studio').objectStore('studio').get('projects');
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
+}
+let lastWrite=0;
+function storeProjects(state){
+  const write=++lastWrite;
+  const finish=ok=>{
+    if(write!==lastWrite)return;
+    $('saveState').textContent=ok?'Сохранено':'В памяти вкладки';
+    $('saveState').title=ok?'Проект сохранён в этом браузере':'Скачайте проект через меню «Файл»';
+  };
+  if(projectDB){
+    try{
+      const tx=projectDB.transaction('studio','readwrite');
+      tx.objectStore('studio').put(state,'projects');
+      tx.oncomplete=()=>finish(true);
+      tx.onabort=()=>finish(false);
+    }catch{finish(false)}
+    return;
+  }
+  try{localStorage.setItem(saveKey,JSON.stringify(state));finish(true)}catch{finish(false)}
+}
+async function bootStudio(){
+  try{
+    if(!playingFile)projectDB=await openProjectDB();
+    const stored=projectDB?await readProjects():undefined;
+    if(stored?.projects?.[stored.current]){
+      const next=validated(stored.projects[stored.current]);
+      saved=stored.projects;
+      p=next;p.id=stored.current;selected=p.sprites[0]?.id;
+    }
+  }catch{projectDB?.close();projectDB=undefined}
+  runtime.reset(p);
+  render();
+  persist();
+  document.body.removeAttribute('inert');
+  requestAnimationFrame(drawStage);
+  if(!playingFile)importFromLibrary();
+}
+
+async function importFromLibrary(){
+  const url=new URL(location.href),id=url.searchParams.get('library');
+  if(!id||!/^https?:$/.test(url.protocol))return;
+  url.searchParams.delete('library');window.history.replaceState(null,'',url);
+  toast('Скачайте файл в Orbiz Library и откройте его в редакторе.');
+}
+
+function customImage(id,ready){
+  const entry=p.customAssets?.find(a=>a.id===id);
+  if(!entry)return null;
+  let record=imageCache.get(id);
+  if(record?.src!==entry.src){
+    const image=new Image(),listeners=new Set();
+    record={image,listeners,src:entry.src};
+    image.onload=()=>{listeners.forEach(listener=>listener());listeners.clear()};
+    image.onerror=()=>listeners.clear();
+    image.src=entry.src;
+    imageCache.set(id,record);
+  }
+  if(ready&&!record.image.complete)record.listeners.add(ready);
+  return record.image;
+}
+function drawBackground(ctx,id,width,height,ready){
+  const image=customImage(id,ready);
+  if(!image){PixelArt.drawBackground(ctx,id,width,height);return}
+  ctx.fillStyle='#192327';
+  ctx.fillRect(0,0,width,height);
+  if(!image.naturalWidth)return;
+  const scale=Math.max(width/image.naturalWidth,height/image.naturalHeight);
+  const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
+  ctx.save();ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(image,(width-w)/2,(height-h)/2,w,h);
+  ctx.restore();
+}
+function spriteDimensions(image,height){
+  const ratio=image.naturalWidth/image.naturalHeight,w=Math.min(height*ratio,height*2);
+  return {w,h:w/ratio};
+}
+function drawSprite(ctx,id,x,y,height,pose,frame,facing,ready){
+  const image=customImage(id,ready);
+  if(!image){PixelArt.drawSprite(ctx,id,x,y,height,pose,frame,facing);return}
+  if(!image.naturalWidth)return;
+  const {w,h}=spriteDimensions(image,height);
+  ctx.save();ctx.translate(x,y);ctx.scale(facing||1,1);
+  ctx.imageSmoothingEnabled=true;ctx.drawImage(image,-w/2,-h,w,h);ctx.restore();
+}
+function repaintThumbnail(canvas,id,kind){
+  if(!canvas.isConnected)return;
+  const ctx=canvas.getContext('2d'),{width,height}=canvas;
+  ctx.clearRect(0,0,width,height);
+  if(kind==='backgrounds')drawBackground(ctx,id,width,height);
+  else drawSprite(ctx,id,width/2,height-5,height-10,'idle',0,1);
+}
+function stageActor(pt){
+  return runtime.actors.slice().reverse().find(a=>{
+    if(!a.visible)return false;
+    const height=76*a.size/100,image=customImage(a.asset);
+    const {w,h}=image?.naturalWidth?spriteDimensions(image,height):{w:height*.71,h:height};
+    const x=pt.x-a.x,y=a.y+height/2-pt.y,r=-spriteRotation(a);
+    const localX=x*Math.cos(r)-y*Math.sin(r),localY=x*Math.sin(r)+y*Math.cos(r);
+    return Math.abs(localX)<=w/2&&localY<=height/2+3&&localY>=height/2-h;
+  });
+}
+
+function removeSprite(s){
+  before();p.sprites=p.sprites.filter(v=>v!==s);
+  if(selected===s.id){selected=p.sprites[0]?.id;activeStack=null}
+  changed();
+}
+function spriteContext(s,e,anchor){
+  e.preventDefault();
+  contextMenu(e,[
+    ['sliders','Свойства',()=>{selected=s.id;activeStack=null;renderSprites();renderScripts();propertiesDialog()}],
+    ['layers','Костюмы',()=>wardrobeDialog(s)],
+    ['pencil','Нарисовать костюм',()=>paintAsset('characters',s)],
+    ['layers','Дублировать спрайт',()=>{
+      if(p.sprites.length>=100){toast('На сцене уже 100 спрайтов');return}
+      before();
+      const next={...s,id:uid(),name:(s.name.slice(0,24)+' копия'),x:limit(s.x+20,-240,240),scripts:s.scripts.map(list=>list.map(cloneBlock)),positions:{}};
+      next.variables=structuredClone(s.variables);
+      next.wardrobe=[...s.wardrobe];
+      uniqueCopiedProcedures(next.scripts);
+      next.scripts.forEach((list,i)=>{const at=s.positions[s.scripts[i][0].id];if(at)next.positions[list[0].id]={...at}});
+      p.sprites.push(next);selected=next.id;activeStack=null;changed();
+    }],
+    ['trash','Удалить спрайт',()=>removeSprite(s)]
+  ],anchor);
+}
+
+async function readAsset(file,kind){
+  if(file.size>15e6)throw Error('Размер файла превышает 15 МБ');
+  const url=URL.createObjectURL(file), image=new Image();
+  try{
+    image.src=url;await image.decode();
+    if(!image.naturalWidth||!image.naturalHeight)throw Error('Изображение не читается');
+    const canvas=document.createElement('canvas'), max=kind==='backgrounds'?1280:560;
+    const scale=Math.min(1,max/Math.max(image.naturalWidth,image.naturalHeight));
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+    const src=canvas.toDataURL('image/webp',.86);
+    if(src.length>1e6)throw Error('Изображение слишком большое после обработки');
+    return {id:'user-'+uid(),name:file.name.replace(/\.[^.]+$/,'').slice(0,60)||'Изображение',kind,src};
+  }finally{URL.revokeObjectURL(url)}
+}
+let uploadKind,uploading=false;
+function importFor(kind){
+  if(uploading)return;
+  uploadKind=kind;$('assetInput').click();
+}
+function installImages(images,kind,costumeFor){
+  const existing=p.customAssets;
+  let total=[...existing,...p.sounds].reduce((sum,item)=>sum+item.src.length,0);
+  const added=images.filter(asset=>{
+    if(total+asset.src.length>MAX_MEDIA_BYTES)return false;
+    total+=asset.src.length;return true;
+  }).slice(0,100-existing.length);
+  if(!added.length)return 0;
+  before();p.customAssets=[...existing,...added];libraryTab=kind;
+  if(kind==='backgrounds')p.background=added[0].id;
+  else if(costumeFor){
+    costumeFor.asset=added[0].id;
+    costumeFor.wardrobe=[...costumeFor.wardrobe,added[0].id];
+  }else{
+    for(const [index,asset] of added.slice(0,100-p.sprites.length).entries()){
+      const s=sprite(asset.id,limit(index*45-45,-220,220),-60,p.customAssets);
+      s.name=s.name.slice(0,30);p.sprites.push(s);selected=s.id;
+    }
+    activeStack=null;
+  }
+  changed();return added.length;
+}
+function wireResources(){
+  $('uploadAsset').onclick=()=>libraryTab==='sounds'?$('soundInput').click():importFor(libraryTab);
+  $('drawAsset').onclick=()=>{if(libraryTab!=='sounds')paintAsset(libraryTab)};
+  $('addSprite').onclick=()=>menu('Добавить спрайт',[
+    ['library','Выбрать в библиотеке',pickSprite],
+    ['upload','Загрузить с компьютера',()=>importFor('characters')],
+    ['pencil','Нарисовать спрайт',()=>paintAsset('characters')]
+  ]);
+  $('assetInput').onchange=async e=>{
+    const files=[...e.target.files],kind=uploadKind,target=p.id,scene=p.sceneKey;
+    e.target.value='';
+    if(!files.length)return;
+    uploading=true;
+    const imported=[];
+    let rejected=0;
+    try{
+      for(const file of files.slice(0,30)){
+        try{imported.push(await readAsset(file,kind))}catch{rejected++}
+      }
+      rejected+=Math.max(0,files.length-30);
+      if(target!==p.id||scene!==p.sceneKey){toast('Сцена сменилась во время загрузки');return}
+      const count=installImages(imported,kind);
+      rejected+=imported.length-count;
+      if(!count){toast('Не удалось загрузить изображения. Проверьте формат и размер.');return}
+      toast('Загружено: '+count+(rejected?' · пропущено: '+rejected:''));
+    }finally{uploading=false}
+  };
+  const stage=$('stage');
+  stage.addEventListener('contextmenu',e=>{
+    if(playingFile)return;
+    e.preventDefault();
+    const a=stageActor(coords(e)),s=p.sprites.find(v=>v.id===a?.id);
+    if(s){spriteContext(s,e,stage);return}
+    contextMenu(e,[
+      ['upload','Загрузить фон',()=>importFor('backgrounds')],
+      ['upload','Загрузить спрайт',()=>importFor('characters')],
+      ['pencil','Нарисовать фон',()=>paintAsset('backgrounds')],
+      ['trash','Убрать фон',()=>$('clearBg').click(),p.background==='none']
+    ],stage);
+  });
+  document.addEventListener('pointerdown',e=>{if(!e.target.closest('#contextMenu'))closeContext()});
+  window.addEventListener('resize',closeContext);
+  $('contextMenu').addEventListener('keydown',e=>{
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+    e.preventDefault();
+    const buttons=[...$('contextMenu').querySelectorAll('button:not(:disabled)')];
+    if(!buttons.length)return;
+    let index=buttons.indexOf(document.activeElement);
+    if(e.key==='Home')index=0;
+    else if(e.key==='End')index=buttons.length-1;
+    else index=(index+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
+    buttons[index].focus();
+  });
+}
+
+function revealBlock(id){
+  const el=blockElement(id);
+  if(!el)return;
+  const workspace=$('workspace'),outer=workspace.getBoundingClientRect(),rect=el.getBoundingClientRect();
+  workspace.scrollBy(rect.left<outer.left?rect.left-outer.left-22:rect.right>outer.right?rect.right-outer.right+22:0,
+    rect.top<outer.top?rect.top-outer.top-22:rect.bottom>outer.bottom?rect.bottom-outer.bottom+22:0);
+}
+function wirePanels(){
+  const labels={palette:'панели блоков',stage:'сцены',sprites:'спрайтов',library:'библиотеки'};
+  for(const node of document.querySelectorAll('[data-scale]')){
+    const key=node.dataset.scale;
+    const select=selectField(Object.fromEntries([50,65,80,90,100,110,125,150,175,200].map(n=>[n,n+'%'])),pref(key+'-scale','100'));
+    select.className='panel-scale';
+    select.ariaLabel=select.title='Масштаб '+labels[key];
+    const apply=()=>document.documentElement.style.setProperty('--'+key+'-scale',(+select.value||100)/100);
+    select.onchange=()=>{apply();preference(key+'-scale',select.value)};
+    apply();node.append(select);
+  }
+  const workarea=document.querySelector('.workarea');
+  for(const [kind,side,min,max,start] of [['scene',-1,235,620,350],['palette',1,175,480,264]]){
+    const separator=document.querySelector('.'+kind+'-divider');
+    const panel=document.querySelector(kind==='scene'?'.scene-column':'.palette-panel');
+    const constrain=n=>{
+      const other=document.querySelector(kind==='scene'?'.palette-panel':'.scene-column').offsetWidth;
+      return limit(Math.round(n),min,Math.max(min,Math.min(max,workarea.clientWidth-other-310)));
+    };
+    const apply=n=>{
+      workarea.style.setProperty('--'+kind+'-width',n+'px');
+      separator.setAttribute('aria-valuenow',n);
+    };
+    const savedWidth=Number(pref(kind+'-width','0'));
+    if(savedWidth)apply(limit(savedWidth,min,max));
+    separator.setAttribute('aria-valuemin',min);
+    separator.setAttribute('aria-valuemax',max);
+    if(!savedWidth)separator.setAttribute('aria-valuenow',panel.offsetWidth||start);
+    let origin;
+    separator.onpointerdown=e=>{
+      if(e.button!==0)return;
+      origin={x:e.clientX,width:panel.offsetWidth};separator.setPointerCapture(e.pointerId);
+      separator.classList.add('resizing');e.preventDefault();
+    };
+    separator.onpointermove=e=>{if(origin)apply(constrain(origin.width+side*(e.clientX-origin.x)))};
+    const finish=()=>{
+      if(!origin)return;
+      origin=null;separator.classList.remove('resizing');preference(kind+'-width',panel.offsetWidth);
+    };
+    separator.onpointerup=finish;separator.onlostpointercapture=finish;
+    separator.onkeydown=e=>{
+      if(!['ArrowLeft','ArrowRight','Home'].includes(e.key))return;
+      e.preventDefault();
+      const next=constrain(e.key==='Home'?start:panel.offsetWidth+side*(e.key==='ArrowRight'?16:-16));
+      apply(next);preference(kind+'-width',next);
+    };
+  }
+}

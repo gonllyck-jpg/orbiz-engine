@@ -1,0 +1,344 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const art=PixelArt;
+
+const tabs={characters:'Персонажи',backgrounds:'Фоны',props:'Предметы',sounds:'Звуки'};
+const saveKey='bloksi-projects-v1';
+let saved={},p,selected,category='motion',libraryTab='backgrounds',zoom=1,activeStack=null,drag=null;
+let history=[],future=[],toastTimer,artFrame=0,speechState='';
+try{const db=JSON.parse(localStorage.getItem(saveKey)||'{}');saved=db.projects||{};if(saved[db.current]){p=validated(saved[db.current]);p.id=db.current}}catch{}
+const playingFile=!!$('embeddedProject');
+if(playingFile)p=validated(JSON.parse($('embeddedProject').textContent));
+if(p?.title==='Пиксельный мир')p.title=ORBIZ;
+p??=project();selected=p.sprites[0]?.id;
+const actor=()=>p.sprites.find(v=>v.id===selected);
+const strokes=runtimeDrawing(),stageSensors=createStageSensors(),executing=new Map();
+let stageNextFrame=false,highlightNextFrame=false,indicatorState='';
+function scheduleStageState(){
+ if(stageNextFrame)return;
+ stageNextFrame=true;requestAnimationFrame(()=>{stageNextFrame=false;renderStageState()});
+}
+const runtime=new Runtime(scheduleStageState,(id,task)=>{
+ if(id)executing.set(task,id);else if(task)executing.delete(task);else executing.clear();
+ if(highlightNextFrame)return;
+ highlightNextFrame=true;
+ requestAnimationFrame(()=>{
+  highlightNextFrame=false;
+  const active=new Set(executing.values());
+  for(const node of blockElements())node.classList.toggle('executing',active.has(node.dataset.id));
+ });
+},{line:strokes.line,stamp:strokes.stamp,reset:strokes.reset,ask:askOnStage,scene:switchRuntimeScene,...stageSensors,
+ error:msg=>{writeLog(msg,'error');toast(msg,4500)},log:msg=>writeLog(msg)});
+function toast(msg,duration=2100){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),duration)}
+function snapshot(){return {...structuredClone({...p,customAssets:undefined,sounds:undefined}),customAssets:p.customAssets,sounds:p.sounds}}
+function persist(){if(playingFile)return;saved[p.id]=snapshot();storeProjects({current:p.id,projects:saved})}
+function before(){history.push(snapshot());if(history.length>60)history.shift();future=[];if(runtime.active)runtime.stop()}
+function changed(){if(!actor())selected=p.sprites[0]?.id;runtime.reset(p);render();persist()}
+function undoRedo(back){const from=back?history:future,to=back?future:history;if(!from.length)return;to.push(snapshot());p=from.pop();changed()}
+function renderStageState(){if(!runtime.background)return;
+ const name=assets('backgrounds',p.customAssets).find(v=>v.id===runtime.background)?.name||'Без фона';
+ const status=runtime.paused?'Пауза':runtime.active?'Запущено':'Готово';
+ const state=name+'\0'+p.background+'\0'+status;
+ if(indicatorState!==state){
+  indicatorState=state;
+  $('clearBg').disabled=p.background==='none';$('bgName').textContent=name;
+  $('runState').textContent=status;$('pauseRun').disabled=!runtime.active;
+  $('pauseRun').setAttribute('aria-pressed',String(runtime.paused));
+  $('pauseRun').ariaLabel=$('pauseRun').title=runtime.paused?'Продолжить':'Пауза';
+  $('pauseRun').innerHTML=icon(runtime.paused?'play':'pause');
+  $('run').classList.toggle('run-active',runtime.active);$('run').setAttribute('aria-pressed',String(runtime.active));
+ }
+ const speech=runtime.actors.filter(a=>a.visible&&a.speech).map(a=>'<span class="speech" style="left:'+limit((240+a.x)/4.8,14,86)+'%;top:'+limit((135-a.y-76*a.size/100)/2.7,18,93)+'%">'+esc(a.speech)+'</span>').join('');
+ const watched=[...runtime.watch.values()].map(({name,actorId})=>{
+  const sprite=actorId&&runtime.actors.find(s=>s.id===actorId);
+  const value=sprite?sprite.locals.get(name):runtime.variables?.get(name);
+  const label=sprite?sprite.name+' · '+name:name;
+  const text=valueText(value).slice(0,160);
+  return '<span class="watch" title="'+esc(label+' = '+text)+'"><span class="watch-name">'+esc(label)+'</span><span class="watch-divider"> = </span><span class="watch-value">'+esc(text)+'</span></span>';
+ }).join('');
+ if($('watchers').innerHTML!==watched)$('watchers').innerHTML=watched;
+ if(speech!==speechState){$('speechLayer').innerHTML=speech;speechState=speech}
+}
+let lastTick=0;
+function drawActor(ctx,a){
+ const h=76*a.size/100,x=240+a.x,y=135-a.y;
+ ctx.save();ctx.globalAlpha=(a.opacity??100)/100;ctx.translate(x,y-h/2);ctx.rotate(spriteRotation(a));
+ const facing=a.rotation==='fixed'?1:a.rotation==='flip'&&!a.drive?(Math.cos(a.angle*Math.PI/180)<0?-1:1):a.facing;
+ drawSprite(ctx,a.asset,0,h/2,h,a.pose,Math.floor(artFrame*(a.tempo??100)/100),facing);ctx.restore();
+}
+function drawScene(ctx,excluded){
+ ctx.imageSmoothingEnabled=false;
+ if(runtime.background==='none'){ctx.fillStyle='#0a0a0a';ctx.fillRect(0,0,480,270)}
+ else drawBackground(ctx,runtime.background,480,270);
+ ctx.drawImage(strokes.canvas,0,0);
+ for(const a of runtime.actors)if(a.visible&&a!==excluded)drawActor(ctx,a);
+}
+function drawStage(t){
+ runtime.tick((t-lastTick)/1000);lastTick=t;
+ if(!runtime.paused)artFrame=Math.floor(t/16.67);
+ drawScene($('stage').getContext('2d'));
+ requestAnimationFrame(drawStage);
+}
+function thumbnail(id,kind,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;c.setAttribute('aria-hidden','true');const x=c.getContext('2d');x.imageSmoothingEnabled=false;
+ if(kind==='backgrounds')drawBackground(x,id,w,h,()=>repaintThumbnail(c,id,kind));else drawSprite(x,id,w/2,h-5,h-10,'idle',0,1,()=>repaintThumbnail(c,id,kind));return c}
+function renderSprites(){
+ $('spriteCount').textContent=p.sprites.length;$('spriteStrip').replaceChildren();
+ for(const s of p.sprites){const b=document.createElement('button');b.className='sprite-tile'+(selected===s.id?' selected':'');b.dataset.sprite=s.id;b.title='Скрипты спрайта '+s.name;b.oncontextmenu=e=>spriteContext(s,e,b);b.append(thumbnail(s.asset,'sprite',54,49),document.createTextNode(s.name));b.onclick=()=>{selected=s.id;activeStack=null;renderVariableNames();renderSprites();renderScripts()};$('spriteStrip').append(b)}
+ $('properties').disabled=!actor();
+ const add=document.createElement('button');add.className='sprite-add';add.title='Добавить спрайт из библиотеки';add.innerHTML=icon('plus');add.onclick=pickSprite;$('spriteStrip').append(add);
+ const s=actor();$('inspector').innerHTML=s?'<label>X <input type="number" aria-label="Координата X" data-prop="x" min="-240" max="240" value="'+s.x+'"></label><label>Y <input type="number" aria-label="Координата Y" data-prop="y" min="-135" max="135" value="'+s.y+'"></label><label title="Размер">'+icon('size')+'<input type="number" aria-label="Размер в процентах" data-prop="size" min="10" max="250" value="'+s.size+'">%</label><button class="icon" id="removeSprite" title="Удалить спрайт">'+icon('trash')+'</button>':'Выберите персонажа в библиотеке';
+ $('inspector').querySelectorAll('input').forEach(el=>el.onchange=()=>{before();s[el.dataset.prop]=limit(Math.round(Number(el.value)||0),+el.min,+el.max);changed()});
+ if(s)$('removeSprite').onclick=()=>removeSprite(s);
+}
+function renderLibrary(){const bar=$('libraryTabs');bar.innerHTML='';for(const [key,label] of Object.entries(tabs)){const b=document.createElement('button');b.className='tab'+(libraryTab===key?' selected':'');b.textContent=label;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(libraryTab===key));b.onclick=()=>{libraryTab=key;renderLibrary()};bar.append(b)}
+ $('manageLibrary').hidden=libraryTab==='sounds';
+ $('drawAsset').hidden=libraryTab==='sounds';
+ if(libraryTab==='sounds'){renderSoundLibrary();return}
+ const grid=$('libraryCards');grid.innerHTML='';assets(libraryTab,p.customAssets).filter(v=>!p.removedAssets.includes(v.id)).forEach(v=>{const box=document.createElement('div');box.className='asset-box';const b=document.createElement('button');b.className='asset-card'+(libraryTab==='backgrounds'&&v.id===p.background?' current':'');const kind=libraryTab;b.oncontextmenu=e=>{e.preventDefault();contextMenu(e,[['check',kind==='backgrounds'?'Выбрать фон':'Добавить на сцену',()=>b.click()],['trash','Удалить из библиотеки',()=>removeAsset(v,kind)]],b)};if(kind==='backgrounds')b.setAttribute('aria-pressed',String(v.id===p.background));b.title=(libraryTab==='backgrounds'?'Выбрать фон ':'Добавить на сцену ')+v.name;const field=document.createElement('div');field.className='art-field'+(libraryTab==='backgrounds'?' scenery':'');field.append(thumbnail(v.id,libraryTab,200,92));const label=document.createElement('div');label.className='asset-label';label.textContent=v.name;b.append(field,label);b.onclick=()=>{if(libraryTab!=='backgrounds'&&p.sprites.length>=100){toast('На сцене уже 100 спрайтов');return}before();if(libraryTab==='backgrounds'){p.background=v.id;toast('Выбран фон «'+v.name+'»')}else{const s=sprite(v.id,Math.round((p.sprites.length*68+105)%310-155),-65,p.customAssets);let n=1;while(p.sprites.some(o=>o.name===s.name))s.name=v.name+' '+(++n);p.sprites.push(s);selected=s.id;activeStack=null;toast(s.name+' на сцене')}changed()};const remove=iconButton('Удалить из библиотеки · '+v.name,'trash',()=>removeAsset(v,libraryTab));remove.className='asset-remove';box.append(b,remove);grid.append(box)});if(!grid.children.length){const empty=document.createElement('p');empty.className='empty-script';empty.textContent='Раздел пуст. Ассеты можно восстановить в настройках библиотеки.';grid.append(empty)}
+}
+function pickSprite(){libraryTab='characters';renderLibrary();$('library').scrollIntoView({behavior:'smooth',block:'nearest'});$('library').classList.add('pick');setTimeout(()=>$('library').classList.remove('pick'),1200);$('libraryCards').querySelector('button')?.focus({preventScroll:true})}
+function renderPalette(){
+ $('categories').innerHTML=Object.entries(categories).map(([id,name])=>'<button class="cat-button cat-'+id+(category===id?' selected':'')+'" data-cat="'+id+'"><span class="dot" aria-hidden="true"></span>'+name+'</button>').join('');
+ $('categories').querySelectorAll('button').forEach(b=>b.onclick=()=>{category=b.dataset.cat;$('blockSearch').value='';renderPalette()});
+ const query=$('blockSearch').value.trim().toLocaleLowerCase('ru');$('categoryName').textContent=query?'Результаты':categories[category];$('palette').innerHTML='';
+ const customNames=procedures();
+ const matches=Object.keys(definitions).filter(k=>k!=='define'&&k!=='variableChip'&&(k!=='call'||!customNames.length)).filter(k=>query?definitions[k].map(t=>typeof t==='string'?t:t.options?Object.values(t.options).join(' '):t.value).join(' ').toLocaleLowerCase('ru').includes(query):definitions[k][0]===category);
+ if(query){
+  const score=id=>{
+   const label=definitions[id].slice(1).find(t=>typeof t==='string'&&t!=='@flag').toLocaleLowerCase('ru');
+   return label===query?0:label.startsWith(query)?1:label.includes(' '+query)?2:3;
+  };
+  matches.sort((a,b)=>score(a)-score(b));
+ }
+ if(matches.includes('drive')){for(const [scheme,title,combo] of [['both','Ходьба персонажа','WASD + стрелки'],['wasd','Ходьба на WASD','W · A · S · D'],['arrows','Ходьба на стрелках','↑ · ← · ↓ · →']]){
+ const tpl=actionButton('',()=>insert({type:'drive',params:{scheme}}),'preset-card');tpl.innerHTML='<b>'+icon('keyboard')+' '+title+'</b><small>'+combo+'</small>';tpl.title='Добавить готовый блок';tpl.draggable=true;tpl.ondragstart=e=>{drag={type:'drive',params:{scheme}};e.dataTransfer.setData('text/plain','drive')};tpl.ondragend=()=>{drag=null;clearTargets()};$('palette').append(tpl)}}
+ matches.filter(k=>k!=='drive').forEach(k=>$('palette').append(makeBlock(block(k),true)));
+ const extra=renderProcedurePalette(query)+renderReporters(query);
+ if(!matches.length&&!extra&&category!=='custom'){const msg=document.createElement('p');msg.className='empty-script';msg.textContent='Блоки не найдены';$('palette').append(msg)}
+}
+function locate(id,lists=actor()?.scripts||[]){
+ for(const list of lists)for(const [i,b] of list.entries()){
+  if(b.id===id)return {b,list,i};
+  const found=locate(id,childLists(b));if(found)return found;
+ }
+ return null;
+}
+function eventBlock(b){return isHat(b.type)}
+function blockLabel(b){return definitions[b.type].slice(1).find(token=>typeof token==='string'&&token!=='@flag')}
+function makeBlock(b,palette=false){
+ const el=document.createElement(palette?'button':'div'),[cat,...tokens]=definitions[b.type];
+ el.className='block cat-'+cat+(eventBlock(b)?' hat':'');
+ if(b.type==='variableChip')el.classList.add('variable-chip');
+ el.draggable=palette;el.dataset.id=b.id;
+ const params=Object.fromEntries(Object.entries(b.params));
+ const custom=b.type==='call'?procedures().find(({head})=>head.params.label===params.proc)?.head.params:null;
+ if(!palette&&b.type==='define')el.classList.add('procedure-hat');
+ for(const token of tokens){
+  if(b.type==='variableChip'){
+   if(typeof token==='object')el.append(document.createTextNode(b.params.name));
+   continue;
+  }
+  if(typeof token==='string'){
+   if(token==='@flag')el.insertAdjacentHTML('beforeend',icon('play','flag-in'));
+   else{const span=document.createElement('span');span.textContent=token;el.append(span)}
+   continue;
+  }
+  const key=token.key,val=params[key],options=fieldOptions(b,token);
+  const editable=expressionField(b,token),bound=b.expr?.[key],reference=b.refs?.[key];
+  if(custom&&['a','b','c'].includes(key)&&!custom['p'+(key.charCodeAt(0)-96)])continue;
+  if(palette){
+   if(key==='p1'||key==='p2'||key==='p3')continue;
+   const span=document.createElement('span');span.className='field-preview';span.textContent=options?.[val]??val;
+   if(span.textContent)el.append(span);
+   continue;
+  }
+  const host=editable?expressionSlot(b,token):el;
+  let input;
+  if(bound||reference){
+   input=actionButton('ƒ '+(bound?expressionName(bound):reference),()=>expressionDialog(b,token),'ref-chip');
+   input.title='Открыть выражение';
+  }else{
+   const label=custom&&['a','b','c'].includes(key)?custom['p'+(key.charCodeAt(0)-96)]:fieldLabels[key]??key;
+   if(options){
+    input=selectField(options,Object.hasOwn(options,val)?val:(key==='bg'?'none':Object.keys(options)[0]));
+   }else{
+    const type=typeof token.value==='number'?'number':'text';
+    input=formInput(val,type,token.min,token.max);
+    input.maxLength=token.valueInput?10000:100;
+    if(key==='name')input.setAttribute('list','variableNames');
+    input.style.width=limit(String(val).length+2.3,type==='number'?4:6,22)+'ch';
+    if(type==='number')input.step='any';
+   }
+   input.ariaLabel=label+' · '+blockLabel(b);input.placeholder=label;
+   input.onkeydown=e=>{if(e.key==='Enter'&&input.tagName==='INPUT'){e.preventDefault();input.blur()}};
+   if(editable)input.title='Щёлкните для редактирования или перетащите сюда вычислитель';
+   input.onchange=()=>{
+    const prev=b.params[key];
+    let value=typeof token.value==='number'?limit(input.value===''?prev:Number(input.value),token.min,token.max):String(input.value).slice(0,token.valueInput?10000:100);
+    if(b.type==='define'&&key==='label'){
+     value=value.trim();
+     if(!value||procedures().some(({head})=>head!==b&&head.params.label.toLowerCase()===value.toLowerCase())){
+      input.value=prev;toast('Укажите уникальное имя блока');return;
+     }
+    }
+    before();
+    b.params[key]=value;initBlockData(b);
+    if(b.type==='define'&&key==='label'&&value!==prev)renameProcedureReferences(prev,value);
+    if(b.type==='define'||key==='proc'){changed();return}
+    if(key==='name')renderVariableNames();
+    persist();runtime.reset(p);$('undo').disabled=false;$('redo').disabled=true;
+    if(input.tagName==='INPUT'){
+     input.value=b.params[key];input.style.width=limit(String(input.value).length+2.3,input.type==='number'?4:6,22)+'ch';
+    }
+   };
+  }
+  host.append(input);
+  if(editable)el.append(host);
+ }
+ el.ondragstart=e=>{if(!palette)return;drag={type:b.type,params:{...b.params}};e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('text/plain',b.type)};
+ el.ondragend=()=>{drag=null;clearTargets()};
+ if(palette){el.title='Добавить блок. Можно перетащить в скрипт';el.onclick=()=>insert({type:b.type,params:{...b.params}});return el}
+ el.tabIndex=0;el.title='Щелчок — выполнить. Перетаскивание — переместить. ПКМ — меню.';
+ el.oncontextmenu=e=>openBlockContext(b,e,el);
+ el.onkeydown=e=>{
+  if(e.target!==el)return;
+  if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')openBlockContext(b,e,el);
+  if(e.key==='Enter'&&!e.repeat){e.preventDefault();e.stopPropagation();evaluateBlockFromCanvas(b)}
+  if(e.key===' '){e.preventDefault();e.stopPropagation();selectBlock(b,e)}
+ };
+ if(!b.body)return el;
+ const wrap=document.createElement('div');wrap.className='branch '+cat;wrap.append(el);
+ for(const key of ['body','otherwise']){
+  if(!b[key])continue;
+  if(key==='otherwise'){
+   const splitter=document.createElement('div');splitter.className='branch-else';
+   splitter.dataset.parent=b.id;splitter.dataset.branch=key;splitter.textContent='иначе';wrap.append(splitter);
+  }
+  const body=document.createElement('div');body.className='branch-body';
+  body.dataset.parent=b.id;body.dataset.branch=key;
+  for(const child of b[key])body.append(makeBlock(child));
+  wrap.append(body);
+ }
+ const end=document.createElement('div');end.className='branch-end';end.dataset.parent=b.id;end.dataset.branch=b.otherwise?'otherwise':'body';
+ wrap.append(end);return wrap;
+}
+function clearTargets(){document.querySelectorAll('.drag-target').forEach(e=>e.classList.remove('drag-target','snap-above','snap-below','snap-inside','snap-value'))}
+function nativeDestination(e){
+ return dropDestination(e.clientX,e.clientY,{event:isHat(drag.type)});
+}
+function wirePaletteDrop(){
+ const workspace=$('workspace');
+ workspace.ondragover=e=>{
+  if(!drag||!actor())return;
+  clearTargets();
+  if(drag.expression){
+   const target=slotAt(e.target);
+   if(!target&&drag.expression.op!=='variable')return;
+   e.preventDefault();e.dataTransfer.dropEffect='copy';target?.slot.classList.add('drag-target','snap-value');return;
+  }
+  e.preventDefault();e.dataTransfer.dropEffect='copy';showDropDestination(nativeDestination(e));
+ };
+ workspace.ondragleave=e=>{if(!workspace.contains(e.relatedTarget))clearTargets()};
+ workspace.ondrop=e=>{
+  if(!drag||!actor())return;
+  e.preventDefault();
+  if(drag.expression){
+   const target=slotAt(e.target);
+   if(target)applyExpression(target.block,target.field,drag.expression);
+   else if(drag.expression.op==='variable')placeVariable(valueText(drag.expression.args[0].value),point(e.clientX,e.clientY));
+   else toast('Выберите поле, куда подставить вычислитель');
+   drag=null;clearTargets();return;
+  }
+  const snap=nativeDestination(e);
+  clearTargets();
+  const source=drag;drag=null;
+  insert(source,snap?{snap}:{point:point(e.clientX,e.clientY)});
+ };
+}
+function renderScripts(){renderFreeScripts()}
+function insert(source,target={}){
+ const s=actor();if(!s){toast('Сначала добавьте спрайт');return}
+ const old=source.id?locate(source.id):null;if(source.id&&!old)return;const b=old?.b||block(source.type,source.params);
+ if(target.snap||target.point){
+  before();initBlockData(b);
+  if(target.snap)attachBlocks([b],target.snap);
+  else addFreeStack([b],target.point);
+  chosen=new Set([b.id]);changed();return;
+ }
+ if(!old&&b.type==='drive'&&!Object.keys(target).length){
+  before();let start=s.scripts.find(list=>list[0].type==='start');
+  if(!start){start=[block('start')];s.scripts.unshift(start)}
+  const prior=start.find(v=>v.type==='drive');if(prior)prior.params.scheme=b.params.scheme;else start.splice(1,0,b);
+  activeStack=start[0].id;changed();toast('Управление включится при запуске');return
+ }
+ if(eventBlock(b)){
+  if(old){toast('Событие уже начинает сценарий');return}
+  before();s.scripts.push([b]);activeStack=b.id;changed();revealBlock(b.id);return
+ }
+ let list=s.scripts.find(l=>l[0].id===activeStack)||s.scripts.at(-1),i;
+ const dest=locate(target.inside||target.at||target.after);
+ if(dest){if(dest.b===b||locate(dest.b.id,childLists(b)))return;if(target.inside){list=dest.b.body;i=list.length}else{list=dest.list;i=dest.i+(target.after||target.afterHalf?1:0)}}
+ before();initBlockData(b);if(b.type==='backdrop'&&p.removedAssets.includes(b.params.bg))b.params.bg='none';if(!list){list=[block('start')];s.scripts.push(list)}i??=list.length;
+ const first=list[0]?.id;if(old){extractParts([old]);if(old.list===list&&old.i<i)i--;if(!list.length&&!dest&&old.list===list)return}
+ list.splice(i,0,b);if(first&&list[0].id!==first&&s.scripts.includes(list)&&positions()[first]){positions()[list[0].id]=positions()[first];delete positions()[first]}activeStack=s.scripts.find(l=>locate(b.id,[l]))?.[0].id;changed();if(!Object.keys(target).length)revealBlock(b.id)
+}
+function renderVariableNames(){$('variableNames').replaceChildren(...activeVariableNames().map(name=>new Option(name)))}
+function blockMenu(b){openBlockContext(b,{preventDefault(){},stopPropagation(){},clientX:0,clientY:0},blockElement(b.id))}
+function evaluateBlockFromCanvas(b,fromHere=false){
+ if(b.type==='define')return;
+ const sprite=actor(),at=locate(b.id);
+ if(!sprite||!at)return;
+ if(b.type==='variableChip'){
+  const live=runtime.actors.find(a=>a.id===sprite.id);
+  const original=[...(sprite.variables||[]),...p.variables].find(v=>v.name===b.params.name);
+  const value=live?.locals?.get(b.params.name)??runtime.variables?.get(b.params.name)??original?.value;
+  toast(b.params.name+' = '+(value===undefined?'не задана':valueText(value)));return;
+ }
+ if(runtime.paused){toast('Сначала продолжите проект или нажмите «Стоп».');return}
+ if(!runtime.active||runtime.sceneKey!==p.sceneKey){runtime.reset(p);runtime.activate(false,false)}
+ const live=runtime.actors.find(a=>a.id===sprite.id);
+ const script=isHat(b.type)?at.list.slice(at.i+1):fromHere?at.list.slice(at.i):[b];
+ if(live&&script.length)runtime.runJob(live,live.id+'\0manual:'+b.id,(signal,frame)=>runtime.sequence(script,live,signal,frame));
+ renderStageState();
+}
+function render(){$('projectTitle').textContent=p.title;$('projectTitle').toggleAttribute('data-wordmark',p.title===ORBIZ);document.title=p.title===ORBIZ?ORBIZ:p.title+' · '+ORBIZ;$('sceneLabel').textContent=p.sceneTitle;renderVariableNames();renderSprites();renderScripts();renderPalette();renderLibrary()}
+function dialog(title){$('dialogTitle').textContent=title;$('dialogBody').replaceChildren();if(!$('dialog').open)$('dialog').showModal();return $('dialogBody')}
+function menu(title,actions){const body=dialog(title);for(const [glyph,label,act] of actions){const b=document.createElement('button');b.className='menu-item';b.innerHTML=icon(glyph)+esc(label);b.onclick=()=>{$('dialog').close();act()};body.append(b)}}
+function confirmAction(title,msg,act){const body=dialog(title);const t=document.createElement('p');t.textContent=msg;body.append(t);const row=document.createElement('div');row.className='row-end';for(const [label,doIt] of [['Отмена',false],['Удалить',true]]){const b=document.createElement('button');b.className=doIt?'primary':'outline';b.textContent=label;b.onclick=()=>{$('dialog').close();if(doIt)act()};row.append(b)}body.append(row)}
+function rename(){const body=dialog('Название проекта'),input=document.createElement('input');input.className='dialog-input';input.maxLength=64;input.value=p.title;input.ariaLabel='Название проекта';const b=document.createElement('button');b.className='primary';b.textContent='Сохранить';b.onclick=()=>{if(!input.value.trim())return;before();p.title=input.value.trim();$('dialog').close();changed()};input.onkeydown=e=>{if(e.key==='Enter')b.click()};body.append(input,b);input.focus();input.select()}
+function openProject(next){$('workspace').scrollTo(0,0);chosen.clear();blockClipboard=[];selectionAnchor=null;p=next;selected=p.sprites[0]?.id;activeStack=null;history=[];future=[];changed()}
+function projects(){listProjects()}
+function download(){const url=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=p.title.replace(/[<>:"/\\|?*]/g,'-')+'.orbiz';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+$('fileInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{if(file.size>32e6)throw Error('Файл слишком большой');const next=validated(JSON.parse(await file.text()));openProject(next);toast('Проект открыт')}catch{toast('Не удалось прочитать файл проекта')}};
+$('projectMenu').onclick=()=>menu('Проект',[['folder','Мои проекты',projects],['layers','Выбрать пример',templatesDialog],['monitor','Сцены проекта',sceneDialog],['plus','Новый проект',()=>{openProject(project(false));rename()}],['pencil','Переименовать',rename],['download','Скачать проект',download],['download','Скачать игру HTML',exportPlayer],['upload','Открыть из файла',()=>$('fileInput').click()]]);
+$('rename').onclick=rename;$('closeDialog').onclick=()=>$('dialog').close();$('dialog').onclick=e=>{if(e.target===$('dialog')){const r=$('dialog').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('dialog').close()}};
+$('addSprite').onclick=pickSprite;$('run').onclick=()=>{runtime.start(p);$('stage').focus({preventScroll:true})};$('stop').onclick=()=>runtime.reset(p);
+$('expand').onclick=async()=>{try{if(!document.fullscreenElement)await $('stageWrap').requestFullscreen();else await document.exitFullscreen()}catch{toast('Полный экран недоступен в этом окне')}};
+$('undo').onclick=()=>undoRedo(true);$('redo').onclick=()=>undoRedo(false);
+function setZoom(next){zoom=limit(Math.round(next*10)/10,.5,2);preference('script-scale',zoom);renderScripts()}$('zoomOut').onclick=()=>setZoom(zoom-.1);$('zoomIn').onclick=()=>setZoom(zoom+.1);$('zoomValue').onclick=()=>setZoom(1);
+wirePaletteDrop();
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{const dest=b.dataset.nav;if(dest==='studio')window.scrollTo({top:0,behavior:'smooth'});if(dest==='projects')projects();if(dest==='templates')templatesDialog();if(dest==='help'){showTour(0);$('tour').scrollIntoView({block:'nearest',behavior:'smooth'})}});
+const keyName=e=>/^Key[A-Z]$|^Digit[0-9]$/.test(e.code)?e.code:e.key;
+document.addEventListener('keydown',e=>{if($('dialog').open||e.target.matches('input,select,textarea'))return;
+ const mod=e.ctrlKey||e.metaKey;
+ if(mod&&e.code==='KeyA'&&document.activeElement?.id!=='stage'){e.preventDefault();selectAllBlocks();return}
+ if(mod&&e.code==='KeyZ'){e.preventDefault();undoRedo(!e.shiftKey);return}
+ if(mod&&['KeyC','KeyX','KeyD'].includes(e.code)&&chosen.size){e.preventDefault();if(e.code==='KeyD')duplicateSelection();else{copySelection();if(e.code==='KeyX')deleteSelection()}return}
+ if(mod&&e.code==='KeyV'&&blockClipboard.length){e.preventDefault();pasteSelection();return}
+ if(e.key==='Delete'&&chosen.size){e.preventDefault();deleteSelection();return}
+ if(e.key==='Escape'){if(!$('contextMenu').hidden){closeContext();return}chosen.clear();syncSelection();return}
+ const key=keyName(e);if(mod||e.altKey||!runtime.active||!Object.hasOwn(keys,key))return;e.preventDefault();runtime.keys.add(key);if(!e.repeat)runtime.trigger('key',key)
+});
+document.addEventListener('keyup',e=>runtime.keys.delete(keyName(e)));window.addEventListener('blur',()=>runtime.keys.clear());
+function coords(e){const r=$('stage').getBoundingClientRect();return {x:(e.clientX-r.left)*480/r.width-240,y:135-(e.clientY-r.top)*270/r.height}}
+let moving=null;
+$('stage').onpointerdown=e=>{if(e.button!==0)return;const pt=coords(e);Object.assign(runtime.mouse,pt,{down:true});const a=stageActor(pt);if(runtime.active){runtime.trigger(a?'click':'stageClick',a?.id);return}if(playingFile||!a)return;selected=a.id;activeStack=null;renderSprites();renderScripts();moving={id:a.id,offsetX:a.x-pt.x,offsetY:a.y-pt.y,moved:false};$('stage').setPointerCapture(e.pointerId)};
+$('stage').onpointermove=e=>{const pt=coords(e);Object.assign(runtime.mouse,pt);if(!moving)return;const a=runtime.actors.find(v=>v.id===moving.id);if(!a){moving=null;return}const x=limit(Math.round(pt.x+moving.offsetX),-240,240),y=limit(Math.round(pt.y+moving.offsetY),-135,135);if(x===a.x&&y===a.y)return;if(!moving.moved)before();moving.moved=true;a.x=x;a.y=y;actor().x=x;actor().y=y};
+function endMove(){if(moving?.moved)changed();moving=null}$('stage').onpointerup=endMove;$('stage').onpointercancel=endMove;
+$('blockSearch').oninput=renderPalette;$('varManager').onclick=variablesDialog;$('properties').onclick=propertiesDialog;$('manageLibrary').onclick=manageLibrary;
+$('clearBg').onclick=()=>{before();p.background='none';changed()};
+$('multiSelect').onclick=()=>{selectMode=!selectMode;$('multiSelect').setAttribute('aria-pressed',String(selectMode));if(selectMode)toast('Нажимайте на блоки, чтобы собрать выделение')};
+
+const namesList=document.createElement('datalist');namesList.id='variableNames';document.body.append(namesList);
+zoom=limit(Number(pref('script-scale','1'))||1,.5,2);wireWorkspace();wireResources();wirePanels();wireLayout();wireAppearance();wireRuntimeTools();wireSounds();wireBlockLibraries();$('manageScenes').onclick=sceneDialog;$('openJournal').onclick=openJournal;bootStudio();
