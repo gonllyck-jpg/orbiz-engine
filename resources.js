@@ -80,18 +80,29 @@ async function importFromLibrary(){
       toast('Проект открыт отдельной копией');
       return;
     }
-    const kind={sprite:'characters',background:'backgrounds',prop:'props'}[item.kind];
+    const kind={sprite:'characters',background:'backgrounds',prop:'props',model:'characters'}[item.kind];
     if(!kind)throw Error('Этот формат нельзя добавить в редактор');
     const builtin=assets(kind).some(asset=>asset.id===item.artId);
     let imported;
     if(!builtin){
-      endpoint.searchParams.set('image','1');
+      endpoint.searchParams.set('file','1');
       const fileResponse=await fetch(endpoint,{credentials:'omit'});
       if(!fileResponse.ok)throw Error('Изображение недоступно');
       const blob=await fileResponse.blob();
-      if(!['image/png','image/jpeg','image/webp'].includes(blob.type))throw Error('Неподдерживаемый тип изображения');
-      imported=await readAsset(new File([blob],'asset.png',{type:blob.type}),kind);
-      imported.name=String(item.title||'Изображение').slice(0,60);
+      const title=String(item.title||'Изображение').slice(0,60);
+      if(item.kind==='model'){
+        if(blob.type!=='model/gltf-binary'||blob.size>15e6)throw Error('Нужна модель GLB размером до 15 МБ');
+        const {renderModel}=await import(new URL('/model-render.js',endpoint).href);
+        let src;
+        try{src=await renderModel(await blob.arrayBuffer())}
+        catch{throw Error('Не удалось открыть модель. Проверьте, что текстуры встроены в GLB')}
+        if(!src.startsWith('data:image/')||src.length>1e6)throw Error('Изображение модели слишком большое');
+        imported={id:'user-'+uid(),name:title,kind,src};
+      }else{
+        if(!['image/png','image/jpeg','image/webp'].includes(blob.type))throw Error('Неподдерживаемый тип изображения');
+        imported=await readAsset(new File([blob],'asset.png',{type:blob.type}),kind);
+        imported.name=title;
+      }
     }
     if(p!==target)throw Error('Проект изменился во время загрузки. Откройте ссылку ещё раз');
     if(kind!=='backgrounds'&&p.sprites.length>=100)throw Error('На сцене уже 100 спрайтов');
