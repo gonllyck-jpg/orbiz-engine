@@ -31,7 +31,7 @@ function installBlockLibrary(data,sprite){
      data.scripts.some(list=>list?.[0]?.type!=='define'))throw Error('Файл не является библиотекой Orbiz');
   const customAssets=mergeMedia(p.customAssets,data.customAssets??[]);
   const sounds=mergeMedia(p.sounds,data.sounds??[]);
-  if(customAssets.length>100||sounds.length>50||[...customAssets,...sounds].reduce((sum,item)=>sum+(item.src?.length||0),0)>MAX_MEDIA_BYTES)
+  if(customAssets.length>100||sounds.length>50||[...customAssets,...sounds].reduce((sum,item)=>sum+mediaBytes(item),0)>MAX_MEDIA_BYTES)
     throw Error('Для библиотеки не хватает места в проекте');
   const seed=project(false);
   seed.customAssets=customAssets;seed.sounds=sounds;seed.sprites[0].scripts=data.scripts;
@@ -78,3 +78,4 @@ function blockLibraryMenu(){
     ['download','Сохранить свои блоки',exportBlockLibrary]
   ]);
 }
+

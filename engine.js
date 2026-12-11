@@ -59,6 +59,8 @@ function project(demo=true){
  return {version:1,id:uid(),title:demo?ORBIZ:'Новый проект',sceneKey,sceneTitle:'Сцена 1',sceneOrder:[sceneKey],scenes:[],
   background:'outpost',sprites:[s],variables:[],removedAssets:[],customAssets:[],sounds:[]};
 }
+const MODEL_LIMIT=15e6;
+const mediaBytes=item=>(item.src?.length||0)+(item.glb?.length||0);
 function validated(data){
  if(!data||data.version!==1||!Array.isArray(data.sprites)||data.sprites.length>100)throw Error('Неверный формат проекта');
  let count=0;const text=(v,max)=>String(v??'').slice(0,max);
@@ -68,7 +70,12 @@ function validated(data){
  function uniqueId(id){const next=validId(id)&&!ids.has(id)?id:uid();ids.add(next);return next}
  for(const a of Array.isArray(data.customAssets)?data.customAssets.slice(0,100):[]){
   if(!a||!Object.hasOwn(assetKinds,a.kind)||!validId(a.id)||!a.id.startsWith('user-')||ids.has(a.id)||typeof a.src!=='string'||a.src.length>1e6||!/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(a.src))throw Error('Неверный ресурс');
-  ids.add(a.id);customAssets.push({id:a.id,kind:a.kind,name:text(a.name,60).trim()||'Изображение',src:a.src});
+  const asset={id:a.id,kind:a.kind,name:text(a.name,60).trim()||'Изображение',src:a.src};
+  if(a.glb!==undefined){
+   if(a.kind!=='characters'||typeof a.glb!=='string'||a.glb.length>4*Math.ceil(MODEL_LIMIT/3)||!/^Z2xURg[A-Za-z0-9+/]*={0,2}$/.test(a.glb))throw Error('Неверная 3D-модель');
+   asset.glb=a.glb;
+  }
+  ids.add(a.id);customAssets.push(asset);
  }
  const backgrounds=backdropOptions(customAssets);
  const costumes=new Set([...assets('characters',customAssets),...assets('props',customAssets)].map(item=>item.id));
@@ -118,6 +125,9 @@ function validated(data){
   const s=sprite(raw.asset,number(raw.x,0,-240,240),number(raw.y,0,-135,135),customAssets);s.id=uniqueId(raw.id);s.size=number(raw.size,100,10,250);s.name=text(raw.name,30)||s.name;
   s.angle=number(raw.angle,0,-360,360);s.opacity=number(raw.opacity,100,0,100);s.tempo=number(raw.tempo,100,10,300);s.visible=raw.visible!==false;s.pose=Object.hasOwn(poses,raw.pose)?raw.pose:'idle';
   s.rotation=['all','flip','fixed'].includes(raw.rotation)?raw.rotation:'all';
+  if(raw.modelYaw!==undefined||raw.modelPitch!==undefined){
+   s.modelYaw=number(raw.modelYaw,0,-180,180);s.modelPitch=number(raw.modelPitch,0,-90,90);
+  }
   s.wardrobe=Array.isArray(raw.wardrobe)?[...new Set([...raw.wardrobe.filter(id=>costumes.has(id)),raw.asset])]:[raw.asset];
   locals=cleanVariables(raw.variables);s.variables=[...locals.values()];
   s.scripts=raw.scripts.map(stack=>{
@@ -137,3 +147,4 @@ function validated(data){
  return {version:1,id:uid(),title:/^orbiz$/i.test(data.title)?ORBIZ:text(data.title,64)||'Мой проект',...current,scenes,sceneOrder,customAssets,sounds,
   removedAssets:Array.isArray(data.removedAssets)?[...new Set(data.removedAssets.filter(id=>Object.keys(assetKinds).some(kind=>assets(kind,customAssets).some(v=>v.id===id))))]:[]};
 }
+

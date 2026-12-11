@@ -65,7 +65,10 @@ function drawActor(ctx,a){
  const h=76*a.size/100,x=240+a.x,y=135-a.y;
  ctx.save();ctx.globalAlpha=(a.opacity??100)/100;ctx.translate(x,y-h/2);ctx.rotate(spriteRotation(a));
  const facing=a.rotation==='fixed'?1:a.rotation==='flip'&&!a.drive?(Math.cos(a.angle*Math.PI/180)<0?-1:1):a.facing;
- drawSprite(ctx,a.asset,0,h/2,h,a.pose,Math.floor(artFrame*(a.tempo??100)/100),facing);ctx.restore();
+ const model=modelFrame(a.asset,a.modelYaw??0,a.modelPitch??0);
+ if(model){ctx.imageSmoothingEnabled=true;ctx.drawImage(model,-h/2,-h/2,h,h)}
+ else drawSprite(ctx,a.asset,0,h/2,h,a.pose,Math.floor(artFrame*(a.tempo??100)/100),facing);
+ ctx.restore();
 }
 function drawScene(ctx,excluded){
  ctx.imageSmoothingEnabled=false;
@@ -88,6 +91,7 @@ function renderSprites(){
  $('properties').disabled=!actor();
  const add=document.createElement('button');add.className='sprite-add';add.title='Добавить спрайт из библиотеки';add.innerHTML=icon('plus');add.onclick=pickSprite;$('spriteStrip').append(add);
  const s=actor();$('inspector').innerHTML=s?'<label>X <input type="number" aria-label="Координата X" data-prop="x" min="-240" max="240" value="'+s.x+'"></label><label>Y <input type="number" aria-label="Координата Y" data-prop="y" min="-135" max="135" value="'+s.y+'"></label><label title="Размер">'+icon('size')+'<input type="number" aria-label="Размер в процентах" data-prop="size" min="10" max="250" value="'+s.size+'">%</label><button class="icon" id="removeSprite" title="Удалить спрайт">'+icon('trash')+'</button>':'Выберите персонажа в библиотеке';
+ if(s&&modelAsset(s.asset))$('removeSprite').insertAdjacentHTML('beforebegin','<label title="Потяните модель, чтобы повернуть. Shift + перетаскивание перемещает её.">3D ↔ <input type="number" aria-label="Горизонтальный поворот 3D" data-prop="modelYaw" min="-180" max="180" value="'+(s.modelYaw??0)+'"></label><label>↕ <input type="number" aria-label="Вертикальный поворот 3D" data-prop="modelPitch" min="-90" max="90" value="'+(s.modelPitch??0)+'"></label>');
  $('inspector').querySelectorAll('input').forEach(el=>el.onchange=()=>{before();s[el.dataset.prop]=limit(Math.round(Number(el.value)||0),+el.min,+el.max);changed()});
  if(s)$('removeSprite').onclick=()=>removeSprite(s);
 }
@@ -333,8 +337,32 @@ document.addEventListener('keydown',e=>{if($('dialog').open||e.target.matches('i
 document.addEventListener('keyup',e=>runtime.keys.delete(keyName(e)));window.addEventListener('blur',()=>runtime.keys.clear());
 function coords(e){const r=$('stage').getBoundingClientRect();return {x:(e.clientX-r.left)*480/r.width-240,y:135-(e.clientY-r.top)*270/r.height}}
 let moving=null;
-$('stage').onpointerdown=e=>{if(e.button!==0)return;const pt=coords(e);Object.assign(runtime.mouse,pt,{down:true});const a=stageActor(pt);if(runtime.active){runtime.trigger(a?'click':'stageClick',a?.id);return}if(playingFile||!a)return;selected=a.id;activeStack=null;renderSprites();renderScripts();moving={id:a.id,offsetX:a.x-pt.x,offsetY:a.y-pt.y,moved:false};$('stage').setPointerCapture(e.pointerId)};
-$('stage').onpointermove=e=>{const pt=coords(e);Object.assign(runtime.mouse,pt);if(!moving)return;const a=runtime.actors.find(v=>v.id===moving.id);if(!a){moving=null;return}const x=limit(Math.round(pt.x+moving.offsetX),-240,240),y=limit(Math.round(pt.y+moving.offsetY),-135,135);if(x===a.x&&y===a.y)return;if(!moving.moved)before();moving.moved=true;a.x=x;a.y=y;actor().x=x;actor().y=y};
+$('stage').onpointerdown=e=>{
+ if(e.button!==0)return;
+ const pt=coords(e);Object.assign(runtime.mouse,pt,{down:true});
+ const a=stageActor(pt);
+ if(runtime.active){runtime.trigger(a?'click':'stageClick',a?.id);return}
+ if(playingFile||!a)return;
+ selected=a.id;activeStack=null;renderSprites();renderScripts();
+ moving={id:a.id,offsetX:a.x-pt.x,offsetY:a.y-pt.y,moved:false};
+ if(!e.shiftKey&&modelAsset(a.asset))moving.orbit={start:pt,yaw:a.modelYaw??0,pitch:a.modelPitch??0};
+ $('stage').setPointerCapture(e.pointerId);
+};
+$('stage').onpointermove=e=>{
+ const pt=coords(e);Object.assign(runtime.mouse,pt);
+ if(!moving)return;
+ const a=runtime.actors.find(v=>v.id===moving.id),s=p.sprites.find(v=>v.id===moving.id);
+ if(!a||!s){moving=null;return}
+ let next;
+ if(moving.orbit){
+  const {start,yaw,pitch}=moving.orbit;
+  const degrees=Math.round(yaw+(pt.x-start.x)*1.5);
+  next={modelYaw:((degrees+180)%360+360)%360-180,modelPitch:limit(Math.round(pitch+(start.y-pt.y)*1.5),-90,90)};
+ }else next={x:limit(Math.round(pt.x+moving.offsetX),-240,240),y:limit(Math.round(pt.y+moving.offsetY),-135,135)};
+ if(Object.entries(next).every(([key,value])=>(a[key]??0)===value))return;
+ if(!moving.moved)before();
+ moving.moved=true;Object.assign(a,next);Object.assign(s,next);
+};
 function endMove(){if(moving?.moved)changed();moving=null}$('stage').onpointerup=endMove;$('stage').onpointercancel=endMove;
 $('blockSearch').oninput=renderPalette;$('varManager').onclick=variablesDialog;$('properties').onclick=propertiesDialog;$('manageLibrary').onclick=manageLibrary;
 $('clearBg').onclick=()=>{before();p.background='none';changed()};
@@ -342,3 +370,4 @@ $('multiSelect').onclick=()=>{selectMode=!selectMode;$('multiSelect').setAttribu
 
 const namesList=document.createElement('datalist');namesList.id='variableNames';document.body.append(namesList);
 zoom=limit(Number(pref('script-scale','1'))||1,.5,2);wireWorkspace();wireResources();wirePanels();wireLayout();wireAppearance();wireRuntimeTools();wireSounds();wireBlockLibraries();$('manageScenes').onclick=sceneDialog;$('openJournal').onclick=openJournal;bootStudio();
+

@@ -91,13 +91,7 @@ async function importFromLibrary(){
       const blob=await fileResponse.blob();
       const title=String(item.title||'Изображение').slice(0,60);
       if(item.kind==='model'){
-        if(blob.type!=='model/gltf-binary'||blob.size>15e6)throw Error('Нужна модель GLB размером до 15 МБ');
-        const {renderModel}=await import(new URL('/model-render.js',endpoint).href);
-        let src;
-        try{src=await renderModel(await blob.arrayBuffer())}
-        catch{throw Error('Не удалось открыть модель. Проверьте, что текстуры встроены в GLB')}
-        if(!src.startsWith('data:image/')||src.length>1e6)throw Error('Изображение модели слишком большое');
-        imported={id:'user-'+uid(),name:title,kind,src};
+        imported=await readModel(blob,title);
       }else{
         if(!['image/png','image/jpeg','image/webp'].includes(blob.type))throw Error('Неподдерживаемый тип изображения');
         imported=await readAsset(new File([blob],'asset.png',{type:blob.type}),kind);
@@ -119,8 +113,37 @@ async function importFromLibrary(){
       changed();
     }
     removeImportParameter();
-    toast((kind==='backgrounds'?'Выбран фон «':'Добавлен спрайт «')+item.title+'»');
+    toast(item.kind==='model'?'3D-модель добавлена. Потяните её на сцене, чтобы повернуть.':(kind==='backgrounds'?'Выбран фон «':'Добавлен спрайт «')+item.title+'»',3000);
   }catch(error){toast(error.message||'Не удалось импортировать. Обновите страницу для повтора')}
+}
+
+const modelViews=new WeakMap();
+function modelAsset(id){return p.customAssets.find(asset=>asset.id===id&&asset.glb)}
+async function readModel(blob,name){
+  if(blob.type!=='model/gltf-binary'||blob.size>MODEL_LIMIT)throw Error('Нужна модель GLB размером до 15 МБ');
+  const bytes=await blob.arrayBuffer();
+  if(bytes.byteLength<12||new DataView(bytes).getUint32(0,true)!==0x46546c67)throw Error('Неверный файл GLB');
+  const state=await OrbizModelStage.load(bytes);
+  const src=OrbizModelStage.view(state).toDataURL('image/webp',.86);
+  const data=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);
+  });
+  const asset={id:'user-'+uid(),name,kind:'characters',src,glb:data.slice(data.indexOf(',')+1)};
+  modelViews.set(asset,{state});
+  return asset;
+}
+function modelFrame(id,yaw,pitch){
+  const asset=modelAsset(id);
+  if(!asset)return null;
+  let record=modelViews.get(asset);
+  if(!record){
+    record={};
+    modelViews.set(asset,record);
+    Promise.resolve().then(()=>OrbizModelStage.load(Uint8Array.from(atob(asset.glb),char=>char.charCodeAt(0)).buffer))
+      .then(state=>{record.state=state})
+      .catch(()=>{toast('Не удалось загрузить 3D-модель «'+asset.name+'»')});
+  }
+  return record.state?OrbizModelStage.view(record.state,yaw,pitch):null;
 }
 
 function customImage(id,ready){
@@ -228,10 +251,11 @@ function importFor(kind){
 }
 function installImages(images,kind,costumeFor){
   const existing=p.customAssets;
-  let total=[...existing,...p.sounds].reduce((sum,item)=>sum+item.src.length,0);
+  let total=[...existing,...p.sounds].reduce((sum,item)=>sum+mediaBytes(item),0);
   const added=images.filter(asset=>{
-    if(total+asset.src.length>MAX_MEDIA_BYTES)return false;
-    total+=asset.src.length;return true;
+    const size=mediaBytes(asset);
+    if(total+size>MAX_MEDIA_BYTES)return false;
+    total+=size;return true;
   }).slice(0,100-existing.length);
   if(!added.length)return 0;
   before();p.customAssets=[...existing,...added];libraryTab=kind;
@@ -358,5 +382,6 @@ function wirePanels(){
     };
   }
 }
+
 
 

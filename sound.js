@@ -75,7 +75,7 @@ function wireSounds(){
       loadingSounds=false;
     }
     if(p.id!==project)return;
-    let used=[...p.sounds,...p.customAssets].reduce((sum,item)=>sum+item.src.length,0);
+    let used=[...p.sounds,...p.customAssets].reduce((sum,item)=>sum+mediaBytes(item),0);
     const accepted=imported.filter(sound=>{
       if(used+sound.src.length>MAX_MEDIA_BYTES)return false;
       used+=sound.src.length;return true;
@@ -86,3 +86,4 @@ function wireSounds(){
     toast('Загружено: '+accepted.length+(skipped?' · пропущено: '+skipped:''));
   };
 }
+
