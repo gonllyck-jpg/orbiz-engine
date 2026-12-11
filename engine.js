@@ -2,7 +2,7 @@
 const ORBIZ='ORBIZ';
 const categories = { presets:'Заготовки',motion:'Движение',looks:'Внешность',events:'События',control:'Управление',sound:'Звук',sensing:'Сенсоры',data:'Данные',logic:'Условия' };
 const poses={idle:'ожидание',walk:'ходьба',jump:'прыжок',dance:'танец'};
-const keys={KeyW:'W',KeyA:'A',KeyS:'S',KeyD:'D',' ':'пробел',ArrowLeft:'влево',ArrowRight:'вправо',ArrowUp:'вверх',ArrowDown:'вниз',Enter:'Enter'};
+const keys={KeyW:'W',KeyA:'A',KeyS:'S',KeyD:'D',KeyE:'E',' ':'пробел',ArrowLeft:'влево',ArrowRight:'вправо',ArrowUp:'вверх',ArrowDown:'вниз',Enter:'Enter'};
 const field=(key,value,min,max)=>({key,value,min,max});
 const choice=(key,value,options)=>({key,value,options});
 const modelAxes={x:'modelPitch',y:'modelYaw',z:'modelRoll'};
@@ -81,11 +81,11 @@ function validated(data){
  function validId(id){return typeof id==='string'&&/^[a-zA-Z0-9_-]{1,90}$/.test(id)}
  function uniqueId(id){const next=validId(id)&&!ids.has(id)?id:uid();ids.add(next);return next}
  for(const a of Array.isArray(data.customAssets)?data.customAssets.slice(0,100):[]){
-  if(!a||!Object.hasOwn(assetKinds,a.kind)||!validId(a.id)||!a.id.startsWith('user-')||ids.has(a.id)||typeof a.src!=='string'||a.src.length>1e6||!/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(a.src))throw Error('Неверный ресурс');
+  if(!a||!Object.hasOwn(assetKinds,a.kind)||!validId(a.id)||!a.id.startsWith('user-')||ids.has(a.id)||typeof a.src!=='string'||a.src.length>1e6||!/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(a.src))throw Error('Не удалось прочитать изображение «'+text(a?.name||a?.id,60)+'»');
   const asset={id:a.id,kind:a.kind,name:text(a.name,60).trim()||'Изображение',src:a.src};
   if(typeof a.libraryId==='string'&&/^[a-z0-9-]{1,60}$/.test(a.libraryId))asset.libraryId=a.libraryId;
   if(a.glb!==undefined){
-   if(a.kind!=='characters'||typeof a.glb!=='string'||a.glb.length>4*Math.ceil(MODEL_LIMIT/3)||!/^Z2xURg[A-Za-z0-9+/]*={0,2}$/.test(a.glb))throw Error('Неверная 3D-модель');
+   if(a.kind!=='characters'||typeof a.glb!=='string'||a.glb.length>4*Math.ceil(MODEL_LIMIT/3)||!/^Z2xURg[A-Za-z0-9+/]*={0,2}$/.test(a.glb))throw Error('Не удалось прочитать GLB «'+asset.name+'»');
    asset.glb=a.glb;
   }
   ids.add(a.id);customAssets.push(asset);
@@ -111,7 +111,7 @@ function validated(data){
  const declare=name=>{if(name&&!globals.has(name))globals.set(name,{name,value:0,watch:false})};
  let locals;
  function clean(raw,depth){
-  if(!raw||!Object.hasOwn(definitions,raw.type)||++count>4000||depth>20)throw Error('Недопустимый блок');
+  if(!raw||!Object.hasOwn(definitions,raw.type)||++count>4000||depth>20)throw Error('Недопустимый блок «'+text(raw?.type,60)+'»');
   const b=block(raw.type);b.id=uniqueId(raw.id);for(const f of definitions[raw.type].slice(1)){
    if(typeof f!=='object')continue;
    const val=raw.params?.[f.key]??f.value;
@@ -134,7 +134,7 @@ function validated(data){
  if(!Object.hasOwn(backgrounds,stage.background)||!Array.isArray(stage.sprites)||stage.sprites.length>100)throw Error('Неверная сцена');
  globals=cleanVariables(stage.variables);
  const sprites=stage.sprites.map(raw=>{
-  if(!raw||!costumes.has(raw.asset)||!Array.isArray(raw.scripts))throw Error('Неизвестный спрайт');
+  if(!raw||!costumes.has(raw.asset)||!Array.isArray(raw.scripts))throw Error('Не удалось прочитать объект «'+text(raw?.name||raw?.asset,60)+'»');
   const spatial=data.mode==='3d'&&data.space;const s=sprite(raw.asset,number(raw.x,0,spatial?-120000:-240,spatial?120000:240),number(raw.y,0,spatial?-120000:-135,spatial?120000:135),customAssets);if(spatial&&raw.world)s.world=worldObject(raw.world);s.id=uniqueId(raw.id);s.size=number(raw.size,100,10,250);s.name=text(raw.name,30)||s.name;
   s.angle=number(raw.angle,0,-360,360);s.opacity=number(raw.opacity,100,0,100);s.tempo=number(raw.tempo,100,10,300);s.visible=raw.visible!==false;s.pose=Object.hasOwn(poses,raw.pose)?raw.pose:'idle';
   s.rotation=['all','flip','fixed'].includes(raw.rotation)?raw.rotation:'all';

@@ -1,7 +1,7 @@
 'use strict';
 const worldCategories={player3:'Игрок',camera3:'Камера',light3:'Освещение',physics3:'Физика',motion3:'3D-движение',material3:'Материалы',particles3:'Частицы',npc3:'NPC'};
 Object.assign(categories,worldCategories);
-const worldShapes={box:'Куб',sphere:'Сфера',cylinder:'Цилиндр',capsule:'Капсула',plane:'Плоскость',terrain:'Ландшафт',model:'Модель'};
+const worldShapes={group:'Группа',box:'Куб',sphere:'Сфера',cylinder:'Цилиндр',capsule:'Капсула',plane:'Плоскость',terrain:'Ландшафт',model:'Модель'};
 const cameraModes={third:'От третьего лица',first:'От первого лица',top:'Сверху',iso:'Изометрия',free:'Свободная',follow:'Следование'};
 const bodyTypes={fixed:'Статическое',dynamic:'Динамическое',sensor:'Триггер',off:'Без коллизий'};
 const onOff=choice('enabled','yes',{yes:'вкл',no:'выкл'});
@@ -27,7 +27,8 @@ Object.assign(definitions,{
  surface3:['material3','Материал',colorField('#719aab'),'металл',field('metal',.1,0,1),'шероховатость',field('rough',.6,0,1)],
  glow3:['material3','Свечение',colorField('#ffaf60'),'яркость',n3(1,0,10)],
  burst3:['particles3','Испустить частицы',colorField('#ffbc77'),'количество',n3(24,1,200)],
- chase3:['npc3','Следовать за',field('target','Игрок'),'скорость, м/с',n3(2,0,30)]
+ chase3:['npc3','Следовать за',field('target','Игрок'),'скорость, м/с',n3(2,0,30)],
+ flyChase:['npc3','Летающий NPC. Цель',field('target','@player'),'скорость, м/с',n3(3,.1,30),'дистанция, м',field('distance',2,.25,40)]
 });
 containers.add('contact3');containers.add('near3');
 function worldObject(raw={}){

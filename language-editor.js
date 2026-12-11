@@ -21,6 +21,11 @@ function activeVariableNames(sprite=actor()){
   return [...new Set([...(sprite?.variables||[]),...p.variables].map(v=>v.name))];
 }
 function fieldOptions(block,field){
+  if(field.key==='target'&&['chase3','flyChase','contact3','near3'].includes(block.type)){
+    const value=block.params.target,options={'@player':'Активный игрок',...Object.fromEntries(p.sprites.map(a=>['@id:'+a.id,a.name+' · '+a.id.slice(-5)]))};
+    if(value&&!Object.hasOwn(options,value))options[value]=value.startsWith('@id:')?'Объект отсутствует':value+' (по имени)';
+    return options;
+  }
   if(field.key==='bg')return backdropOptions(p.customAssets,p.removedAssets);
   if(field.key==='costume')return costumeOptions();
   if(field.key==='clip')return Object.fromEntries([['','Выбрать звук'],...p.sounds.map(sound=>[sound.id,sound.name])]);
@@ -263,7 +268,7 @@ function wireRuntimeTools(){
   };
   $('stageQuestion').onsubmit=e=>{
     e.preventDefault();askQueue[0]?.answer($('stageAnswer').value.slice(0,1000));
-    if(!askQueue.length)$('stage').focus({preventScroll:true});
+    if(!askQueue.length)$(nativeWorld()?'worldCanvas':'stage').focus({preventScroll:true});
   };
   $('stage').addEventListener('pointerup',()=>{runtime.mouse.down=false});
   $('stage').addEventListener('pointercancel',()=>{runtime.mouse.down=false});

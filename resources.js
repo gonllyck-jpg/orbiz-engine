@@ -38,6 +38,10 @@ function storeProjects(state){
   try{localStorage.setItem(saveKey,JSON.stringify(state));finish(true)}catch{finish(false)}
 }
 async function bootStudio(){
+  if(remotePlayer){
+    const id=new URLSearchParams(location.search).get('library');
+    try{p=trimProjectMedia(await fetchLibraryProject(libraryEndpoint(id)));selected=p.sprites[0]?.id;}catch(error){$('playerError').textContent=error.message;$('playerError').hidden=false;$('run').disabled=true;}
+  }
   try{
     if(!playingFile)projectDB=await openProjectDB();
     const stored=projectDB?await readProjects():undefined;
@@ -55,33 +59,41 @@ async function bootStudio(){
   if(!playingFile)importFromLibrary();
 }
 
+function libraryEndpoint(id){
+ if(!id||!/^[-a-z0-9]{1,60}$/.test(id))throw Error('Некорректная ссылка на проект.');
+ return new URL('/api/engine-asset/'+id,'https://orbiz-library.knobbyosprey256.chatgpt.site');
+}
+async function fetchLibraryProject(endpoint,title='Проект'){
+ endpoint.searchParams.set('file','1');
+ const response=await fetch(endpoint,{credentials:'omit'});
+ if(!response.ok)throw Error(title+' · Не удалось скачать файл .orbiz');
+ try{return validated(await response.json())}catch(error){throw Error(title+' · '+error.message)}
+}
 async function importFromLibrary(dropId,point){
   const url=new URL(location.href),id=dropId||url.searchParams.get('library');
   if(!id||!/^https?:$/.test(url.protocol))return;
-  const target=p;
+  const target=p,scene=p.sceneKey;
   const removeImportParameter=()=>{
     if(dropId)return;url.searchParams.delete('library');
     window.history.replaceState(null,'',url);
   };
   if(!/^[a-z0-9-]{1,60}$/.test(id)){removeImportParameter();toast('Неверная ссылка на ассет');return}
-  const endpoint=new URL('/api/engine-asset/'+id,'https://orbiz-library.knobbyosprey256.chatgpt.site');
+  const endpoint=libraryEndpoint(id);
   try{
     const response=await fetch(endpoint,{credentials:'omit'});
     const item=await response.json();
     if(!response.ok)throw Error(item.error||'Ассет недоступен');
     if(item.kind==='project'){
-      endpoint.searchParams.set('file','1');
-      const projectResponse=await fetch(endpoint,{credentials:'omit'});
-      if(!projectResponse.ok)throw Error('Не удалось загрузить проект из библиотеки');
-      const data=await projectResponse.json();
-      if(p!==target)throw Error('Активный проект изменился. Откройте ссылку ещё раз');
-      openProject(validated(data));
+      const next=await fetchLibraryProject(endpoint,item.title);
+      if(p!==target||p.sceneKey!==scene)throw Error('Активная сцена изменилась. Откройте ссылку ещё раз');
+      openProject(trimProjectMedia(next));
       removeImportParameter();
       toast('Проект открыт отдельной копией');
       return;
     }
     const kind={sprite:'characters',background:'backgrounds',prop:'props',model:'characters'}[item.kind];
     if(!kind)throw Error('Этот формат нельзя добавить в редактор');
+    if(nativeWorld()&&item.kind!=='model')throw Error('«'+item.title+'» — 2D-ассет. Откройте 2D-проект, чтобы его добавить.');
     const builtin=assets(kind).find(asset=>asset.id===item.artId);
     const local=target.customAssets.find(asset=>asset.libraryId===id&&asset.kind===kind);
     let imported;
@@ -100,7 +112,7 @@ async function importFromLibrary(dropId,point){
       }
       imported.libraryId=id;
     }
-    if(p!==target)throw Error('Проект изменился во время загрузки. Откройте ссылку ещё раз');
+    if(p!==target||p.sceneKey!==scene)throw Error('Сцена изменилась во время загрузки. Откройте ссылку ещё раз');
     if(kind!=='backgrounds'&&p.sprites.length>=100)throw Error('На сцене уже 100 спрайтов');
     if(imported){
       if(!installImages([imported],kind))throw Error('В проекте больше нет места для изображений');
@@ -289,7 +301,7 @@ function installImages(images,kind,costumeFor){
     total+=size;return true;
   }).slice(0,100-existing.length);
   if(!added.length)return 0;
-  before();p.customAssets=[...existing,...added];libraryTab=kind;
+  before();p.customAssets=[...existing,...added];p.assetScope='project';libraryTab=kind;
   if(kind==='backgrounds')p.background=added[0].id;
   else if(costumeFor){
     costumeFor.asset=added[0].id;
@@ -314,6 +326,7 @@ function wireResources(){
     const files=[...e.target.files],kind=uploadKind,target=p.id,scene=p.sceneKey;
     e.target.value='';
     if(!files.length)return;
+    if(nativeWorld()){toast('Это 2D-файлы. Для 3D-сцены используйте GLB / GLTF.');return}
     uploading=true;
     const imported=[];
     let rejected=0;

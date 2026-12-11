@@ -101,8 +101,10 @@ function deleteVariable(variable,sprite){
  });
 }
 function propertiesDialog(){const s=actor();if(!s){toast('Выберите объект');return}const body=dialog('Свойства объекта');const inputs={};
+ note(body,'Стартовый размер применяется при запуске. Блоки меняют размер только во время выполнения.');
+ const live=runtime.actors.find(a=>a.id===s.id);if(live&&live.size!==s.size)body.append(actionButton('Сохранить текущий размер как стартовый',()=>{before();s.size=live.size;$('dialog').close();changed()}));
  inputs.name=fieldRow(body,'Имя',formInput(s.name));inputs.name.maxLength=30;
- for(const [k,label,l,h] of [['x','Позиция X',-240,240],['y','Позиция Y',-135,135],['size','Масштаб, %',10,250],['angle','Поворот, °',-360,360],['opacity','Непрозрачность, %',0,100],['tempo','Темп анимации, %',10,300]])inputs[k]=fieldRow(body,label,formInput(s[k],'number',l,h));
+ for(const [k,label,l,h] of [['x','Позиция X',-240,240],['y','Позиция Y',-135,135],['size','Стартовый размер, %',10,250],['angle','Поворот, °',-360,360],['opacity','Непрозрачность, %',0,100],['tempo','Темп анимации, %',10,300]])inputs[k]=fieldRow(body,label,formInput(s[k],'number',l,h));
  inputs.asset=fieldRow(body,'Костюм',selectField(costumeOptions(),s.asset));inputs.rotation=fieldRow(body,'Стиль поворота',selectField(definitions.rotateStyle[2].options,s.rotation));inputs.pose=fieldRow(body,'Анимация',selectField(poses,s.pose));inputs.visible=fieldRow(body,'Виден на сцене',formInput(s.visible,'checkbox'));
  body.append(actionButton('Применить',()=>{for(const inp of Object.values(inputs))if(!inp.checkValidity()){inp.reportValidity();return}before();for(const [k,inp] of Object.entries(inputs)){s[k]=inp.type==='checkbox'?inp.checked:inp.type==='number'?limit(Number(inp.value),+inp.min,+inp.max):inp.value.trim()||s[k]}s.wardrobe=[...new Set([s.asset,...s.wardrobe])];$('dialog').close();changed()},'primary'));
 }
@@ -126,14 +128,80 @@ function syncSelection(){
 function copySelection(){const data=captureSelection();if(data.length){blockClipboard=data;syncSelection();toast('Блоки скопированы')}}
 function pref(key,fallback){try{return localStorage.getItem('orbiz-'+key)??fallback}catch{return fallback}}
 function preference(key,value){try{localStorage.setItem('orbiz-'+key,value)}catch{}}
-const tourSteps=[
- ['Запустите сцену','Нажмите «Пуск». В стартовом проекте герой ходит на WASD и стрелках.','.stage-panel'],
- ['Соберите сценарий','Выберите объект, затем добавляйте блоки щелчком или перетаскивайте их в скрипт.','.palette-panel'],
- ['Выделите команды','Проведите рамку на пустом месте. Перетащите выделение за любой выбранный блок. Правый щелчок открывает команды.','.script-panel'],
- ['Добавьте объекты','Выберите героя, предмет или фон в библиотеке либо загрузите свой файл. Масштаб каждой панели меняется отдельно.','.library-panel']
-];
-function showTour(step){document.querySelectorAll('.tour-target').forEach(el=>el.classList.remove('tour-target'));const host=$('tour');tourStep=step;host.replaceChildren();host.hidden=step<0||step>=tourSteps.length;if(host.hidden){preference('tour','done');return}const [heading,copy,target]=tourSteps[step];document.querySelector(target).classList.add('tour-target');host.innerHTML='<span class="tour-mark">'+icon('guide')+'</span><div class="tour-copy"><small>БЫСТРЫЙ СТАРТ · '+(step+1)+'/4</small><b>'+heading+'</b><span>'+copy+'</span></div>';const actions=document.createElement('div');actions.className='tour-actions';if(step>0)actions.append(actionButton('Назад',()=>showTour(step-1),'quiet'));actions.append(actionButton('Пропустить',()=>showTour(-1),'quiet'),actionButton(step===3?'Готово':'Далее',()=>showTour(step+1),'outline'));host.append(actions)}
+let tourProject,tourMode,tourTimer,tourBaseline,tourSelection;
+document.addEventListener('click',e=>{if(tourStep===0&&tourMode==='2d'&&e.target.closest('.sprite-tile,.asset-card'))tourSelection=true});
+function tourStepsFor(mode){return mode==='3d'?[
+ ['Откройте вкладку «Сцена».','#worldSceneTab',()=>document.body.dataset.worldTab==='scene'],
+ ['Нажмите «+ Объект» и добавьте цилиндр.','#worldAdd',()=>tourShape('cylinder')],
+ ['В свойствах цилиндра измените стартовый масштаб Y и нажмите «Применить».','#worldProps',()=>tourShape('cylinder')?.world.scale[1]!==1&&tourShape('cylinder')],
+ ['Добавьте сферу. Сохраните X/Z ствола и поднимите Y.','#worldAdd',()=>{
+  const stem=tourShape('cylinder');return stem&&p.sprites.some(a=>a.world?.shape==='sphere'&&!tourBaseline.has(a.id)&&a.x===stem.x&&a.modelDepth===stem.modelDepth&&a.y>stem.y)
+ }],
+ ['Во вкладке «Блоки» соедините «При запуске», блоки игрока, «Прыжок» и «Камера объекта».','#worldBlocksTab',()=>p.sprites.some(a=>a.scripts.some(l=>l[0].type==='start'&&['playerCreate','playerWalk','playerJump','viewMode'].every(type=>l.some(b=>b.type===type))))],
+ ['Нажмите «Пуск». Пройдитесь с WASD и прыгните на Space.','#run',()=>runtime.active&&runtime.keys.has(' ')]
+ ]:[
+ ['Выберите спрайт или добавьте его из библиотеки.','#spriteStrip',()=>tourSelection&&!!actor()],
+ ['В разделе «События» перетащите «При запуске» на пустое место в скриптах.','.palette-panel',()=>tourStack()],
+ ['Перетащите блок движения под «При запуске».','#workspace',()=>tourStack()?.some(b=>definitions[b.type][0]==='motion')],
+ ['Измените стартовый размер под списком спрайтов.','#inspector [data-prop=size]',()=>actor()&&actor().size!==tourBaseline.get(actor().id)],
+ ['Нажмите «Пуск» и проверьте, как выполняется скрипт.','#run',()=>runtime.active]
+ ]}
+function tourShape(shape){return p.sprites.find(a=>a.world?.shape===shape&&!tourBaseline.has(a.id))}
+function tourStack(){return actor()?.scripts.find(l=>l[0]?.type==='start'&&!tourBaseline.has(l[0].id))}
+function showTour(step){
+ clearTimeout(tourTimer);document.querySelectorAll('.tour-target').forEach(el=>el.classList.remove('tour-target'));const host=$('tour');
+ if(step===0){tourSelection=false;tourProject=p.id;tourMode=nativeWorld()?'3d':'2d';tourBaseline=new Map(p.sprites.flatMap(a=>[[a.id,a.size],...a.scripts.map(l=>[l[0].id,0])]))}
+ const steps=tourStepsFor(tourMode);tourStep=step;host.replaceChildren();
+ if(step<0){host.hidden=true;preference('tour','done');return}
+ host.hidden=false;
+ if(step>=steps.length){note(host,'Урок завершён');host.append(actionButton('Повторить',()=>showTour(0)),actionButton('Закрыть',()=>showTour(-1)));return}
+ if(tourMode==='2d'&&step===3&&actor()&&!tourBaseline.has(actor().id))tourBaseline.set(actor().id,actor().size);
+ const [instruction,target,done]=steps[step];note(host,instruction);
+ const actions=document.createElement('div');actions.className='tour-actions';
+ if(step>0)actions.append(actionButton('Назад',()=>showTour(step-1),'quiet'));
+ actions.append(actionButton('Пропустить',()=>showTour(-1),'quiet'));host.append(actions);
+ function poll(){
+  if(p.id!==tourProject){showTour(-1);return}
+  document.querySelector(target)?.classList.add('tour-target');
+  if(done()){tourTimer=setTimeout(()=>showTour(step+1),450);return}
+  tourTimer=setTimeout(poll,120);
+ }
+ tourTimer=setTimeout(poll,400);
+}
 function listProjects(){
  const body=dialog('Мои проекты');for(const q of Object.values(saved)){const row=document.createElement('div');row.className='asset-manage';row.append(actionButton(q.title+(q.id===p.id?' · открыт':''),()=>{try{const next=validated(q);next.id=q.id;$('dialog').close();openProject(next)}catch{toast('Не удалось открыть проект')}},'menu-item','folder'),iconButton('Удалить проект '+q.title,'trash',()=>confirmAction('Удалить проект «'+q.title+'»?','Сохранённая копия будет удалена из этого браузера. Файл можно заранее скачать через меню «Файл».',()=>{delete saved[q.id];if(q.id===p.id){const other=Object.values(saved)[0];if(other){const next=validated(other);next.id=other.id;openProject(next)}else openProject(project(false))}else persist();listProjects()})));body.append(row)}body.append(actionButton('Создать проект',chooseProjectMode,'primary','plus'))
 }
 
+
+function projectDependencies(source){
+ const ids=new Set(),actors=[source,...source.scenes].flatMap(scene=>{ids.add(scene.background);return scene.sprites});
+ let dynamicMedia=false;
+ const media=[...source.customAssets,...source.sounds];
+ const values=[];
+ for(const a of actors){ids.add(a.asset);for(const id of a.wardrobe||[])ids.add(id);values.push(a.variables);
+  for(const list of a.scripts)visitBlocks(list,b=>{
+   if(['nextBackdrop','wearValue','playSoundValue'].includes(b.type)||b.expr&&JSON.stringify(b.expr).match(/costumeNamed|soundValue/))dynamicMedia=true;
+   values.push(b.params,b.expr);
+  });
+ }
+ for(const scene of [source,...source.scenes])values.push(scene.variables);
+ const literals=new Set();function visit(value){if(typeof value==='string')literals.add(value);else if(value&&typeof value==='object')for(const v of Object.values(value))visit(v)}
+ for(const value of values)visit(value);
+ for(const entry of media)if(dynamicMedia||literals.has(entry.id)||literals.has(entry.name))ids.add(entry.id);
+ for(const kind of ['backgrounds','props','characters'])for(const asset of assets(kind))if(literals.has(asset.id))ids.add(asset.id);
+ return ids;
+}
+function trimProjectMedia(source){
+ const used=projectDependencies(source);
+ source.customAssets=source.customAssets.filter(a=>used.has(a.id));
+ source.sounds=source.sounds.filter(a=>used.has(a.id));
+ return source;
+}
+function cleanProjectMedia(){
+ const used=projectDependencies(p),unused=[...p.customAssets,...p.sounds].filter(a=>!used.has(a.id));
+ const body=dialog('Очистить неиспользуемое в проекте');
+ if(!unused.length){note(body,'В текущем проекте нет неиспользуемых файлов.');return}
+ const list=document.createElement('ul');for(const asset of unused){const li=document.createElement('li');li.textContent=asset.name;list.append(li)}body.append(list);
+ note(body,'Файлы из списка будут удалены из этой копии проекта. Ctrl+Z отменяет очистку.');
+ body.append(actionButton('Отмена',()=>$('dialog').close()),actionButton('Очистить',()=>{before();trimProjectMedia(p);$('dialog').close();changed()},'primary'));
+}

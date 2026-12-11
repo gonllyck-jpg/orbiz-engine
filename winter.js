@@ -47,6 +47,7 @@
     .orbiz-flurry i{position:absolute;top:-8px;width:4px;height:4px;border-radius:50%;background:#c2dfdf;box-shadow:0 0 2px #87afa9;animation:orbiz-flake var(--time) linear infinite;animation-delay:var(--delay)}
     @keyframes orbiz-flake{from{transform:translate(0,0);opacity:0}15%,70%{opacity:.7}to{transform:translate(27px,var(--fall,290px));opacity:0}}
 
+    html.orbiz-winter .script-panel > .orbiz-guests{bottom:42px;right:8px;z-index:0;opacity:.48}
     .orbiz-sky,.orbiz-guests{display:none;pointer-events:none}
     html.orbiz-winter .orbiz-sky{display:block;position:fixed;inset:0;pointer-events:none;z-index:18;overflow:hidden}
     html.orbiz-winter .orbiz-sky .orbiz-flurry i{--fall:105vh;box-shadow:0 0 3px #8caabd}
@@ -80,7 +81,8 @@
   guests.className='orbiz-guests';
   guests.width=130; guests.height=76;
   guests.setAttribute('aria-hidden','true');
-  scene.prepend(guests);
+  const scriptsPanel=document.querySelector('.script-panel');
+  if(scriptsPanel)scriptsPanel.prepend(guests);else scene.prepend(guests);
   const ctx=guests.getContext('2d');
   if(ctx && window.PixelArt){
     window.PixelArt.drawSprite(ctx,'winter-santa',44,73,68,'idle',0,1);
