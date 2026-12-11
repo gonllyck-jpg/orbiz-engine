@@ -20,6 +20,8 @@ const definitions={
  modelOrient:['motion','задать поворот 3D по оси',choice('axis','y',axisOptions),'на',field('n',0,-360,360),'°'],
  modelMove:['motion','сдвинуть 3D по оси',choice('axis','z',axisOptions),'на',field('n',20,-480,480)],
  modelPosition:['motion','задать координату 3D по оси',choice('axis','z',axisOptions),'равной',field('n',0,-480,480)],
+ modelGlide:['motion','плавно сдвинуть 3D по оси',choice('axis','z',axisOptions),'на',field('n',120,-480,480),'за',field('sec',2,0,60),'с'],
+ modelSpin:['motion','плавно повернуть 3D по оси',choice('axis','y',axisOptions),'на',field('n',90,-360,360),'° за',field('sec',2,0,60),'с'],
  goto:['motion','перейти в x',field('x',0,-240,240),'y',field('y',0,-135,135)],
  dx:['motion','изменить x на',field('n',10,-480,480)],
  dy:['motion','изменить y на',field('n',10,-270,270)],

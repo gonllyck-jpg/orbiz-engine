@@ -169,6 +169,20 @@ class Runtime {
       signal.addEventListener('abort',cancel,{once:true});
     });
   }
+  async animate(seconds,signal,stepping,apply){
+    const duration=seconds*1000;
+    let elapsed=0,previous=performance.now();
+    while(!signal.aborted){
+      const now=performance.now();
+      if(!this.paused||stepping)elapsed+=now-previous;
+      previous=now;
+      const progress=duration?Math.min(1,elapsed/duration):1;
+      apply(progress);
+      this.update();
+      if(progress===1)return;
+      await this.pause(16,signal);
+    }
+  }
   tick(dt){
     if(!this.active||this.paused)return;
     for(const sprite of this.actors){
@@ -290,19 +304,30 @@ class Runtime {
       case 'tempo':a.tempo=p.n;break;
       case 'move':{const r=a.angle*Math.PI/180;move(a.x+Math.cos(r)*p.n,a.y-Math.sin(r)*p.n);break}
       case 'turn':a.angle=(a.angle+p.n)%360;break;
-      case 'modelTurn':case 'modelOrient':{
+      case 'modelTurn':case 'modelOrient':case 'modelSpin':{
         if(!this.models.has(a.asset)||!Object.hasOwn(modelAxes,p.axis))break;
         const key=modelAxes[p.axis];
-        const degrees=Number(p.n)+(block.type==='modelTurn'?a[key]??0:0);
+        const start=a[key]??0;
+        const degrees=Number(p.n)+(block.type==='modelOrient'?0:start);
+        if(block.type==='modelSpin')await this.animate(p.sec,signal,stepping,t=>{
+          const eased=t*t*(3-2*t);
+          a[key]=start+(degrees-start)*eased;
+        });
         a[key]=((degrees+180)%360+360)%360-180;
         break;
       }
-      case 'modelMove':case 'modelPosition':{
+      case 'modelMove':case 'modelPosition':case 'modelGlide':{
         if(!this.models.has(a.asset)||!Object.hasOwn(axisOptions,p.axis))break;
         const key=p.axis==='z'?'modelDepth':p.axis;
-        const value=Number(p.n)+(block.type==='modelMove'?a[key]??0:0);
-        if(key==='modelDepth')a.modelDepth=limit(value,-MODEL_DEPTH_LIMIT,MODEL_DEPTH_LIMIT);
-        else move(key==='x'?value:a.x,key==='y'?value:a.y);
+        const start=a[key]??0;
+        const bound=key==='x'?240:key==='y'?135:MODEL_DEPTH_LIMIT;
+        const target=limit(Number(p.n)+(block.type==='modelPosition'?0:start),-bound,bound);
+        const place=value=>{
+          if(key==='modelDepth')a.modelDepth=value;
+          else move(key==='x'?value:a.x,key==='y'?value:a.y);
+        };
+        if(block.type==='modelGlide')await this.animate(p.sec,signal,stepping,t=>place(start+(target-start)*t*t*(3-2*t)));
+        else place(target);
         break;
       }
       case 'dx':move(a.x+p.n,a.y);break;
@@ -325,17 +350,8 @@ class Runtime {
         break;
       }
       case 'glide':{
-        const {x,y}=a,duration=p.sec*1000;
-        let elapsed=0,previous=performance.now();
-        do{
-          const now=performance.now();
-          if(!this.paused||stepping)elapsed+=now-previous;
-          previous=now;
-          const progress=duration?Math.min(1,elapsed/duration):1;
-          move(x+(p.x-x)*progress,y+(p.y-y)*progress);this.update();
-          if(progress===1)break;
-          await pause(16);
-        }while(!signal.aborted);
+        const {x,y}=a;
+        await this.animate(p.sec,signal,stepping,t=>move(x+(p.x-x)*t,y+(p.y-y)*t));
         break;
       }
       case 'assign':set(p.name,p.n);break;
