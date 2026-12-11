@@ -135,11 +135,11 @@ function validated(data){
  globals=cleanVariables(stage.variables);
  const sprites=stage.sprites.map(raw=>{
   if(!raw||!costumes.has(raw.asset)||!Array.isArray(raw.scripts))throw Error('Неизвестный спрайт');
-  const s=sprite(raw.asset,number(raw.x,0,-240,240),number(raw.y,0,-135,135),customAssets);s.id=uniqueId(raw.id);s.size=number(raw.size,100,10,250);s.name=text(raw.name,30)||s.name;
+  const spatial=data.mode==='3d'&&data.space;const s=sprite(raw.asset,number(raw.x,0,spatial?-120000:-240,spatial?120000:240),number(raw.y,0,spatial?-120000:-135,spatial?120000:135),customAssets);if(spatial&&raw.world)s.world=worldObject(raw.world);s.id=uniqueId(raw.id);s.size=number(raw.size,100,10,250);s.name=text(raw.name,30)||s.name;
   s.angle=number(raw.angle,0,-360,360);s.opacity=number(raw.opacity,100,0,100);s.tempo=number(raw.tempo,100,10,300);s.visible=raw.visible!==false;s.pose=Object.hasOwn(poses,raw.pose)?raw.pose:'idle';
   s.rotation=['all','flip','fixed'].includes(raw.rotation)?raw.rotation:'all';
   for(const key of Object.values(modelAxes))if(raw[key]!==undefined)s[key]=number(raw[key],0,-180,180);
-  if(raw.modelDepth!==undefined)s.modelDepth=number(raw.modelDepth,0,-MODEL_DEPTH_LIMIT,MODEL_DEPTH_LIMIT);
+  if(raw.modelDepth!==undefined)s.modelDepth=number(raw.modelDepth,0,spatial?-120000:-MODEL_DEPTH_LIMIT,spatial?120000:MODEL_DEPTH_LIMIT);
   s.wardrobe=Array.isArray(raw.wardrobe)?[...new Set([...raw.wardrobe.filter(id=>costumes.has(id)),raw.asset])]:[raw.asset];
   locals=cleanVariables(raw.variables);s.variables=[...locals.values()];
   s.scripts=raw.scripts.map(stack=>{
@@ -156,7 +156,7 @@ function validated(data){
  const order=new Set([current,...scenes].map(scene=>scene.sceneKey)),sceneOrder=[];
  if(Array.isArray(data.sceneOrder))for(const key of data.sceneOrder.slice(0,20))if(order.delete(key))sceneOrder.push(key);
  sceneOrder.push(...order);
- return {version:1,id:uid(),mode:data.mode==='3d'?'3d':'2d',assetScope:data.assetScope==='project'?'project':'all',title:/^orbiz$/i.test(data.title)?ORBIZ:text(data.title,64)||'Мой проект',...current,scenes,sceneOrder,customAssets,sounds,
+ return {version:1,id:uid(),mode:data.mode==='3d'?'3d':'2d',assetScope:data.assetScope==='project'?'project':'all',title:/^orbiz$/i.test(data.title)?ORBIZ:text(data.title,64)||'Мой проект',...current,scenes,sceneOrder,customAssets,sounds,...(data.mode==='3d'&&data.space?{space:worldSettings(data.space)}:{}),
   removedAssets:Array.isArray(data.removedAssets)?[...new Set(data.removedAssets.filter(id=>Object.keys(assetKinds).some(kind=>assets(kind,customAssets).some(v=>v.id===id))))]:[]};
 }
 

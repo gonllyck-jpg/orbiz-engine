@@ -20,10 +20,10 @@ class Runtime {
     this.mouse={x:0,y:0,down:false};
   }
   reset(project){
-    this.stop();
+    this.hooks.worldReset?.();this.stop();
     this.variables=new Map(project.variables.map(v=>[v.name,structuredClone(v.value)]));
     this.watch=new Map(project.variables.filter(v=>v.watch).map(v=>[v.name,{name:v.name}]));
-    this.background=project.background;
+    this.spatial=!!project.space&&project.mode==='3d';this.background=project.background;
     this.sceneKey=project.sceneKey;
     this.sceneTitle=project.sceneTitle;
     this.backdrops=Object.keys(backdropOptions(project.customAssets,project.removedAssets));
@@ -217,7 +217,7 @@ class Runtime {
   }
   move(sprite,x,y){
     const oldX=sprite.x,oldY=sprite.y;
-    sprite.x=limit(x,-240,240);sprite.y=limit(y,-135,135);
+    sprite.x=this.spatial?limit(x,-120000,120000):limit(x,-240,240);sprite.y=this.spatial?limit(y,-120000,120000):limit(y,-135,135);
     if(sprite.pen&&(sprite.x!==oldX||sprite.y!==oldY))this.hooks.line?.(sprite,oldX,oldY);
   }
   clone(base){
@@ -312,6 +312,10 @@ class Runtime {
     const move=(x,y)=>this.move(a,x,y);
     const atEdge=()=>Math.abs(a.x)>=220||a.y<=-125||a.y>=115;
     const pause=ms=>this.pause(ms,signal);
+    if(this.spatial&&Object.hasOwn(worldCategories,definitions[block.type][0])&&definitions[block.type][0]!=='motion3'){
+      await this.hooks.worldCommand?.(block.type,p,a,()=>run(block.body),signal);return;
+    }
+    if(block.type.startsWith('space_')){block={...block,type:block.type.slice(6)};p={...p};for(const key of ['x','y','z'])if(key in p)p[key]*=12;if(['modelMove','modelPosition','modelGlide'].includes(block.type))p.n*=12}
     switch(block.type){
       case 'drive':a.drive={scheme:p.scheme,speed:p.speed};break;
       case 'face':a.angle=p.n;break;
@@ -321,7 +325,7 @@ class Runtime {
       case 'move':{const r=a.angle*Math.PI/180;move(a.x+Math.cos(r)*p.n,a.y-Math.sin(r)*p.n);break}
       case 'turn':a.angle=(a.angle+p.n)%360;break;
       case 'modelTurn':case 'modelOrient':case 'modelSpin':{
-        if(!this.models.has(a.asset)||!Object.hasOwn(modelAxes,p.axis))break;
+        if(!(this.spatial||this.models.has(a.asset))||!Object.hasOwn(modelAxes,p.axis))break;
         const key=modelAxes[p.axis];
         const start=a[key]??0;
         const degrees=Number(p.n)+(block.type==='modelOrient'?0:start);
@@ -332,10 +336,10 @@ class Runtime {
         break;
       }
       case 'modelMove':case 'modelPosition':case 'modelGlide':{
-        if(!this.models.has(a.asset)||!Object.hasOwn(axisOptions,p.axis))break;
+        if(!(this.spatial||this.models.has(a.asset))||!Object.hasOwn(axisOptions,p.axis))break;
         const key=p.axis==='z'?'modelDepth':p.axis;
         const start=a[key]??0;
-        const bound=key==='x'?240:key==='y'?135:MODEL_DEPTH_LIMIT;
+        const bound=this.spatial?120000:key==='x'?240:key==='y'?135:MODEL_DEPTH_LIMIT;
         const target=limit(Number(p.n)+(block.type==='modelPosition'?0:start),-bound,bound);
         const place=value=>{
           if(key==='modelDepth')a.modelDepth=value;
@@ -346,13 +350,13 @@ class Runtime {
         break;
       }
       case 'modelTimeline':
-        if(this.models.has(a.asset))await run(block.body);
+        if((this.spatial||this.models.has(a.asset)))await run(block.body);
         break;
       case 'modelTransform':case 'modelKeyframe':{
-        if(!this.models.has(a.asset))break;
+        if(!(this.spatial||this.models.has(a.asset)))break;
         const absolute=block.type==='modelKeyframe';
         const {x,y}=a,z=a.modelDepth??0;
-        const offset=(start,target,bound)=>limit((absolute?0:start)+target,-bound,bound)-start;
+        const offset=(start,target,bound)=>limit((absolute?0:start)+target,this.spatial?-120000:-bound,this.spatial?120000:bound)-start;
         const dx=offset(x,p.x,240),dy=offset(y,p.y,135),dz=offset(z,p.z,MODEL_DEPTH_LIMIT);
         const rotations=Object.entries(modelAxes).map(([axis,key])=>{
           const start=a[key]??0,angle=p['r'+axis];

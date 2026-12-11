@@ -82,7 +82,7 @@
   const animal=index.get(id);if(!animal)return previous(c,id,x,y,height,pose,frame,facing);
   const mode=pose||'idle',phase=Math.floor((Number(frame)||0)/7)%6,key=[id,mode,phase].join(':');
   if(!cache.has(key)){const canvas=document.createElement('canvas');canvas.width=40;canvas.height=40;paint(canvas.getContext('2d'),animal,mode,phase);cache.set(key,canvas)}
-  c.save();c.translate(x,y);c.scale(facing<0?-1:1,1);c.imageSmoothingEnabled=true;c.drawImage(cache.get(key),-height/2,-height,height,height);c.restore();
+  c.save();c.translate(x,y);c.scale(facing<0?-1:1,1);c.imageSmoothingEnabled=!c.orbizFilter||c.orbizFilter==='smooth';c.drawImage(cache.get(key),-height/2,-height,height,height);c.restore();
  };
 })();
 

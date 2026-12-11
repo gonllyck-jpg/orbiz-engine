@@ -55,12 +55,12 @@ async function bootStudio(){
   if(!playingFile)importFromLibrary();
 }
 
-async function importFromLibrary(){
-  const url=new URL(location.href),id=url.searchParams.get('library');
+async function importFromLibrary(dropId,point){
+  const url=new URL(location.href),id=dropId||url.searchParams.get('library');
   if(!id||!/^https?:$/.test(url.protocol))return;
   const target=p;
   const removeImportParameter=()=>{
-    url.searchParams.delete('library');
+    if(dropId)return;url.searchParams.delete('library');
     window.history.replaceState(null,'',url);
   };
   if(!/^[a-z0-9-]{1,60}$/.test(id)){removeImportParameter();toast('Неверная ссылка на ассет');return}
@@ -116,6 +116,7 @@ async function importFromLibrary(){
       libraryTab=kind;
       changed();
     }
+    if(nativeWorld()&&kind!=='backgrounds'&&actor()){actor().x=(point?.x||0)*12;actor().y=6;actor().modelDepth=(point?.z||0)*12;changed()}
     p.assetScope='project';renderLibrary();persist();
     removeImportParameter();
     toast(item.kind==='model'?'3D-модель добавлена. Потяните её на сцене, чтобы повернуть.':(kind==='backgrounds'?'Выбран фон «':'Добавлен спрайт «')+item.title+'»',3000);
@@ -190,7 +191,7 @@ function drawBackground(ctx,id,width,height,ready){
   if(!image.naturalWidth)return;
   const scale=Math.max(width/image.naturalWidth,height/image.naturalHeight);
   const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
-  ctx.save();ctx.imageSmoothingEnabled=true;
+  ctx.save();ctx.imageSmoothingEnabled=ctx.orbizFilter!=='pixel';
   ctx.drawImage(image,(width-w)/2,(height-h)/2,w,h);
   ctx.restore();
 }
@@ -204,7 +205,7 @@ function drawSprite(ctx,id,x,y,height,pose,frame,facing,ready){
   if(!image.naturalWidth)return;
   const {w,h}=spriteDimensions(image,height);
   ctx.save();ctx.translate(x,y);ctx.scale(facing||1,1);
-  ctx.imageSmoothingEnabled=true;ctx.drawImage(image,-w/2,-h,w,h);ctx.restore();
+  ctx.imageSmoothingEnabled=ctx.orbizFilter!=='pixel';ctx.drawImage(image,-w/2,-h,w,h);ctx.restore();
 }
 function repaintThumbnail(canvas,id,kind){
   if(!canvas.isConnected)return;
@@ -288,7 +289,7 @@ function installImages(images,kind,costumeFor){
   }else{
     for(const [index,asset] of added.slice(0,100-p.sprites.length).entries()){
       const s=sprite(asset.id,limit(index*45-45,-220,220),-60,p.customAssets);
-      s.name=s.name.slice(0,30);p.sprites.push(s);selected=s.id;
+      if(nativeWorld()){s.x=index*16;s.y=6;s.modelDepth=0} s.name=s.name.slice(0,30);p.sprites.push(s);selected=s.id;
     }
     activeStack=null;
   }

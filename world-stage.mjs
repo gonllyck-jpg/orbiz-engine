@@ -1,0 +1,240 @@
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {TransformControls} from 'three/addons/controls/TransformControls.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {SSAOPass} from 'three/addons/postprocessing/SSAOPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import R from '@dimforge/rapier3d-compat';
+
+const ready=()=>physicsReady??=R.init();
+let physicsReady;
+const rad=Math.PI/180;
+const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const pos=a=>v(a.x/12,a.y/12,(a.modelDepth||0)/12);
+const place=(a,p)=>{a.x=p.x*12;a.y=p.y*12;a.modelDepth=p.z*12};
+function dispose(root){
+ const resources=new Set();
+ root.traverse(o=>{if(o.geometry)resources.add(o.geometry);
+ for(const m of [].concat(o.material||[])){resources.add(m);for(const t of Object.values(m))if(t?.isTexture)resources.add(t)}});
+ for(const r of resources)r.dispose();
+}
+function geometry(shape){
+ switch(shape){
+ case 'sphere':return new T.SphereGeometry(.5,32,20);
+ case 'capsule':{const g=new T.CapsuleGeometry(.5,1,8,24);g.scale(1,.5,1);return g}
+ case 'cylinder':return new T.CylinderGeometry(.5,.5,1,32);
+ case 'plane':return new T.BoxGeometry(1,.04,1);
+ case 'terrain':{const g=new T.PlaneGeometry(1,1,32,32);g.rotateX(-Math.PI/2);
+ const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,Math.sin(p.getX(i)*8)*Math.cos(p.getZ(i)*9)*.18);
+ g.computeVertexNormals();return g}
+ default:return new T.BoxGeometry();
+ }}
+class WorldStage{
+ constructor(canvas,ui){
+ this.ui=ui;this.canvas=canvas;this.nodes=new Map();this.effects=[];
+ this.renderer=new T.WebGLRenderer({canvas,antialias:true});this.renderer.shadowMap.type=T.PCFSoftShadowMap;
+ this.scene=new T.Scene();this.scene.background=new T.Color('#b8d9e7');
+ this.grid=new T.GridHelper(80,80,0x75939d,0xa4b9ba);this.axes=new T.AxesHelper(3);this.scene.add(this.grid,this.axes);
+ this.sun=new T.DirectionalLight(0xffefd7,2.4);this.sun.position.set(12,20,8);this.sun.castShadow=true;
+ Object.assign(this.sun.shadow.camera,{left:-24,right:24,top:24,bottom:-24,far:80});this.sun.shadow.bias=-.0005;
+ this.ambient=new T.HemisphereLight(0xe5f5ff,0xa3a284,1.7);this.scene.add(this.sun,this.ambient);
+ this.perspective=new T.PerspectiveCamera(52,1,.05,600);this.ortho=new T.OrthographicCamera(-12,12,8,-8,.05,600);
+ this.camera=this.perspective;this.camera.position.set(10,8,13);
+ this.orbit=new OrbitControls(this.camera,canvas);this.orbit.target.set(0,.8,0);this.orbit.update();
+ this.gizmo=new TransformControls(this.camera,canvas);this.gizmo.setSize(.75);this.scene.add(this.gizmo.getHelper());
+ this.gizmo.addEventListener('dragging-changed',({value})=>{this.orbit.enabled=!value;if(value)ui.before();else this.commit()});
+ this.ray=new T.Raycaster();this.yaw=0;this.pitch=.28;this.distance=7;this.sensitivity=1;this.keys=new Set();
+ this.orbit.addEventListener('end',()=>{if(!this.playing)this.ui.savePose(this.camera.position.toArray(),this.orbit.target.toArray())});
+ this.bind();ready().then(()=>{this.physicsAvailable=true}).catch(e=>ui.error(e.message));
+ }
+ bind(){
+ const c=this.canvas;
+ c.addEventListener('pointerdown',e=>{c.focus({preventScroll:true});this.pointer=[e.clientX,e.clientY];this.wasHandle=!!this.gizmo.axis;
+ if(this.playing&&this.mode!=='free'&&e.button===0)c.requestPointerLock?.()?.catch(()=>{})});
+ c.addEventListener('pointerup',e=>{if(this.wasHandle||!this.pointer||Math.hypot(e.clientX-this.pointer[0],e.clientY-this.pointer[1])>4)return;
+ const rect=c.getBoundingClientRect();this.ray.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2),this.camera);
+ const hit=this.ray.intersectObjects([...this.nodes.values()].map(n=>n.root),true)[0];let o=hit?.object;
+ while(o&&!o.userData.actor)o=o.parent;if(o)this.ui.select(o.userData.actor,this.playing);else if(this.playing)this.ui.select(null,true)});
+ document.addEventListener('mousemove',e=>{if(document.pointerLockElement!==c)return;
+ this.yaw-=e.movementX*.003*this.sensitivity;this.pitch=T.MathUtils.clamp(this.pitch+e.movementY*.003*this.sensitivity,-1.2,1.35)});
+ c.addEventListener('wheel',e=>{if(this.playing&&this.mode==='third'){this.distance=T.MathUtils.clamp(this.distance+Math.sign(e.deltaY),1,60);e.preventDefault()}},{passive:false});
+ for(const type of ['keydown','keyup'])document.addEventListener(type,e=>{if(e.target.matches('input,select,textarea'))return;
+ if(type==='keydown')this.keys.add(e.code);else this.keys.delete(e.code)});
+ window.addEventListener('blur',()=>this.keys.clear());
+ }
+ commit(){const o=this.gizmo.object;if(!o)return;
+ const n=this.nodes.get(o.userData.actor);if(!n)return;
+ this.ui.commit(n.a.id,o.position.toArray(),[o.rotation.x/rad,o.rotation.y/rad,o.rotation.z/rad],o.scale.toArray());
+ }
+ select(id){const n=this.nodes.get(id);if(n&&!this.playing)this.gizmo.attach(n.root);else this.gizmo.detach()}
+ projection(kind){const camera=kind==='ortho'?this.ortho:this.perspective;if(camera===this.camera)return;
+ camera.position.copy(this.camera.position);camera.quaternion.copy(this.camera.quaternion);this.camera=camera;this.orbit.object=camera;this.gizmo.camera=camera;this.orbit.update()}
+ remove(n){if(this.gizmo.object===n.root)this.gizmo.detach();if(n.body&&this.physics)this.physics.removeRigidBody(n.body);
+ for(const child of [...n.root.children])if(child.userData.actor)this.scene.attach(child);
+ n.root.removeFromParent();dispose(n.root);this.nodes.delete(n.a.id)}
+ reset(space){if(document.pointerLockElement===this.canvas)document.exitPointerLock();this.gizmo.detach();
+ for(const n of [...this.nodes.values()])this.remove(n);for(const e of this.effects){e.mesh.removeFromParent();dispose(e.mesh)}this.effects=[];
+ this.physics?.free();this.physics=null;this.playing=false;this.target=null;this.acc=0;this.keys.clear();
+ this.mode=space.camera;this.distance=space.distance;this.sensitivity=1;this.pitch=.28;this.yaw=0;
+ this.scene.background.set(space.sky);this.scene.fog=null;this.ambient.color.set(0xe5f5ff);this.ambient.intensity=1.7;this.sun.intensity=2.4;
+ if(this.editorPose){this.camera.position.copy(this.editorPose.eye);this.orbit.target.copy(this.editorPose.target);this.editorPose=null}
+ if(space.eye&&space.look){this.camera.position.fromArray(space.eye);this.orbit.target.fromArray(space.look)}
+ this.projection(space.projection);this.orbit.enabled=true;this.orbit.update()}
+ add(a,custom){
+ const root=new T.Group();root.userData.actor=a.id;this.scene.add(root);
+ const n={a,root,color:a.world?.color,config:a.world||this.ui.defaults(custom?'model':'box'),spawn:pos(a),clips:[],kind:null};
+ this.nodes.set(a.id,n);
+ if(custom){
+ const manager=new T.LoadingManager();manager.setURLModifier(url=>{if(/^(blob:|data:)/i.test(url))return url;throw Error('Ресурс модели должен быть встроен')});
+ const bytes=Uint8Array.from(atob(custom.glb),c=>c.charCodeAt(0));
+ new GLTFLoader(manager).parseAsync(bytes.buffer,'').then(({scene,animations})=>{
+ if(this.nodes.get(a.id)!==n){dispose(scene);return}
+ const box=new T.Box3().setFromObject(scene),extent=box.getSize(v()),s=1/Math.max(.001,extent.x,extent.y,extent.z);
+ const group=new T.Group();group.scale.setScalar(s);scene.position.sub(box.getCenter(v()));group.add(scene);root.add(group);
+ scene.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});n.clips=animations;n.mixer=new T.AnimationMixer(scene);
+ }).catch(e=>this.ui.error(e.message));
+ }else{const mesh=new T.Mesh(geometry(n.config.shape),new T.MeshStandardMaterial({color:n.config.color,metalness:n.config.metal,roughness:n.config.rough,side:T.DoubleSide}));
+ mesh.castShadow=mesh.receiveShadow=true;root.add(mesh)}
+ this.transform(n);return n;
+ }
+ transform(n){const {a,root}=n;root.position.copy(pos(a));root.rotation.set((a.modelPitch||0)*rad,(a.modelYaw||0)*rad,(a.modelRoll||0)*rad,'YXZ');
+ root.scale.fromArray(n.config.scale).multiplyScalar(a.size/100);root.visible=a.visible}
+ makeBody(n,kind){
+ if(!this.physics)return;if(n.body)this.physics.removeRigidBody(n.body);n.body=null;n.collider=null;n.kind=kind;if(kind==='off')return;
+ const dynamic=kind==='dynamic';const desc=dynamic?R.RigidBodyDesc.dynamic():R.RigidBodyDesc.fixed();
+ const pt=n.root.getWorldPosition(v()),q=n.root.getWorldQuaternion(new T.Quaternion());
+ desc.setTranslation(pt.x,pt.y,pt.z).setRotation(q);if(n.player)desc.lockRotations().setCcdEnabled(true);
+ n.body=this.physics.createRigidBody(desc);const s=n.root.getWorldScale(v()).multiplyScalar(.5);
+ const h=n.config.shape;let shape;
+ if(n.player||h==='capsule')shape=R.ColliderDesc.capsule(Math.max(.01,s.y-Math.min(s.x,s.z,s.y)),Math.min(s.x,s.z,s.y));
+ else if(h==='sphere'&&Math.abs(s.x-s.y)+Math.abs(s.x-s.z)<.001)shape=R.ColliderDesc.ball(s.x);
+ else if(h==='cylinder')shape=R.ColliderDesc.cylinder(s.y,Math.max(s.x,s.z));
+ else if(h==='terrain'){const g=n.root.children[0].geometry.clone();g.scale(s.x*2,s.y*2,s.z*2);shape=R.ColliderDesc.trimesh(g.attributes.position.array,new Uint32Array(g.index.array));g.dispose()}
+ else shape=R.ColliderDesc.cuboid(s.x,h==='plane'?s.y*.04:s.y,s.z);
+ n.collider=this.physics.createCollider(shape.setFriction(.65).setSensor(kind==='sensor'),n.body);
+ }
+ sync(actors,assets){
+ const ids=new Set(actors.map(a=>a.id));for(const n of [...this.nodes.values()])if(!ids.has(n.a.id))this.remove(n);
+ for(const a of actors){let n=this.nodes.get(a.id);
+ if(n&&(n.a.asset!==a.asset||n.config.shape!==(a.world?.shape||(assets.some(s=>s.id===a.asset&&s.glb)?'model':'box')))){this.remove(n);n=null}
+ if(!n)n=this.add(a,assets.find(s=>s.id===a.asset&&s.glb));n.a=a;if(a.world&&(n.config!==a.world||n.color!==a.world.color)){n.color=a.world.color;n.config=a.world;if(!this.playing&&n.root.children[0]?.material)n.root.children[0].material.color.set(n.config.color)}
+ if(!this.gizmo.dragging||this.gizmo.object!==n.root)this.transform(n);
+ }
+ for(const n of this.nodes.values()){
+ let parent=this.nodes.get(n.config.parent)?.root;for(let o=parent;o;o=o.parent)if(o===n.root){parent=null;break}
+ if(n.root.parent!==(parent||this.scene))(parent||this.scene).add(n.root)}
+ }
+ async begin(){await ready();if(!this.playing)return;if(!this.physics){this.physics=new R.World({x:0,y:-9.81,z:0});this.physics.timestep=1/60;
+ for(const n of this.nodes.values())this.makeBody(n,n.config.body)}}
+ start(){if(this.playing)return;this.editorPose={eye:this.camera.position.clone(),target:this.orbit.target.clone()};this.playing=true;this.gizmo.detach();this.begin().catch(e=>this.ui.error(e.message))}
+ async command(type,p,a,body,signal){
+ await this.begin();const n=this.nodes.get(a.id);if(!n||!this.playing||signal?.aborted)return;
+ const target=[...this.nodes.values()].find(m=>m.a.name===p.target);const b=n.body;
+ const player=()=>n.player??={speed:4,sprint:0,jump:0,hp:100,max:100,walk:false,clips:{}};
+ const respawn=()=>{place(a,n.spawn);this.transform(n);b?.setTranslation(n.spawn,true);b?.setLinvel(v(),true);player().hp=player().max};
+ switch(type){
+ case 'playerCreate':player();this.makeBody(n,'dynamic');this.target=n;break;
+ case 'playerWalk':player().walk=p.enabled==='yes';break;
+ case 'playerSpeed':player().speed=p.n;break;case 'playerSprint':player().sprint=p.n;break;
+ case 'playerJump':player().jump=p.n;break;case 'playerCrouch':player().crouch=p.enabled==='yes';break;
+ case 'playerHealth':player().hp=player().max=p.n;break;case 'playerDamage':if((player().hp-=p.n)<=0)respawn();break;
+ case 'playerSpawn':respawn();break;case 'playerClips':player().clips={...p};break;
+ case 'viewMode':this.mode=p.mode;this.target=n;break;case 'viewRange':this.distance=p.n;break;case 'viewSpeed':this.sensitivity=p.n;break;
+ case 'body3':this.makeBody(n,p.kind);break;case 'gravity3':b?.setGravityScale(p.enabled==='yes'?1:0,true);break;
+ case 'mass3':n.collider?.setMass(p.n);break;case 'friction3':n.collider?.setFriction(p.n);break;case 'bounce3':n.collider?.setRestitution(p.n);break;
+ case 'force3':if(b){if(p.kind==='force')b.addForce(p,true);else b.applyImpulse(p,true)}break;
+ case 'near3':if(target&&n.root.getWorldPosition(v()).distanceTo(target.root.getWorldPosition(v()))<p.n)await body();break;
+ case 'contact3':if(n.collider&&target?.collider){let touch=this.physics.intersectionPair(n.collider,target.collider);
+ this.physics.contactPair(n.collider,target.collider,m=>{if(m.numContacts())touch=true});if(touch)await body()}break;
+ case 'chase3':n.chase={target,speed:p.n};break;
+ case 'lightSource':{if(n.light){n.light.removeFromParent();n.light.dispose()}
+ const light=p.kind==='sun'?new T.DirectionalLight(p.color,p.n):p.kind==='spot'?new T.SpotLight(p.color,p.n,p.radius):new T.PointLight(p.color,p.n,p.radius);
+ light.castShadow=p.kind!=='point';n.root.add(light);if(light.target){light.target.position.set(0,-1,-1);n.root.add(light.target)}n.light=light;break}
+ case 'daylight':{const day=p.time==='day';this.sun.intensity=day?2.4:.12;this.ambient.intensity=day?1.7:.34;this.scene.background.set(day?'#b8d9e7':'#16283b');break}
+ case 'ambient3':this.ambient.color.set(p.color);this.ambient.intensity=p.n;break;
+ case 'skyColor':this.scene.background.set(p.color);break;
+ case 'mist':this.scene.fog=new T.FogExp2(p.color,p.n);break;
+ case 'surface3':case 'glow3':n.root.traverse(m=>{for(const mat of [].concat(m.material||[])){if(type==='surface3'){mat.color?.set(p.color);mat.metalness=p.metal;mat.roughness=p.rough}else{mat.emissive?.set(p.color);mat.emissiveIntensity=p.n}}});break;
+ case 'burst3':{const count=Math.round(p.n),positions=new Float32Array(count*3),velocity=positions.map((_,i)=>i%3===1?2+Math.random()*2:(Math.random()-.5)*5);
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(positions,3));
+ const mesh=new T.Points(g,new T.PointsMaterial({color:p.color,size:.09}));mesh.position.copy(n.root.getWorldPosition(v()));mesh.frustumCulled=false;this.scene.add(mesh);this.effects.push({mesh,velocity,age:0});break}
+ }}
+ step(dt){
+ for(const n of this.nodes.values()){
+ const {a,body,player}=n;if(!body)continue;
+ const position=n.root.getWorldPosition(v());if(position.distanceToSquared(body.translation())>1e-8)body.setTranslation(position,true);
+ const rot=n.root.getWorldQuaternion(new T.Quaternion());if(1-Math.abs(rot.dot(body.rotation()))>1e-6)body.setRotation(rot,true);
+ let direction,speed;
+ if(player){
+ const ray=new R.Ray(body.translation(),{x:0,y:-1,z:0}),half=n.root.scale.y*.5;
+ const hit=this.physics.castRay(ray,half+.12,true,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,n.collider,body);
+ const grounded=!!hit,walk=player.walk,k=this.keys;
+ const x=Number(k.has('KeyD'))-Number(k.has('KeyA')),z=Number(k.has('KeyS'))-Number(k.has('KeyW'));
+ direction=walk?v(x,0,z).normalize().applyAxisAngle(v(0,1,0),this.yaw):v();
+ const crouched=player.crouch&&k.has('KeyC'),run=player.sprint&&(k.has('ShiftLeft')||k.has('ShiftRight'));
+ speed=crouched?player.speed*.45:run?player.sprint:player.speed;
+ if(crouched!==n.crouched){n.crouched=crouched;const col=n.collider;if(col?.shapeType()===R.ShapeType.Capsule)col.setHalfHeight(Math.max(.01,half-col.radius())*(crouched?.4:1))}
+ if(n.root.children[0]){const mesh=n.root.children[0];mesh.userData.baseHeight??=mesh.scale.y;mesh.scale.y=mesh.userData.baseHeight*(crouched?.65:1)}
+ if(player.jump&&grounded&&k.has('Space')&&!n.jumpHeld)body.setLinvel({...body.linvel(),y:player.jump},true);n.jumpHeld=k.has('Space');
+ const state=!grounded?'jump':direction.lengthSq()?run?'run':'walk':'idle';const clip=n.clips.find(c=>c.name.toLowerCase()===(player.clips[state]||state).toLowerCase());
+ if(clip&&n.clip!==clip){n.action?.fadeOut(.15);n.action=n.mixer.clipAction(clip).reset().fadeIn(.15).play();n.clip=clip}
+ }else if(n.chase?.target){direction=n.chase.target.root.getWorldPosition(v()).sub(position);direction.y=0;direction.normalize();speed=n.chase.speed}
+ if(direction&&speed!==undefined){
+ const velocity=body.linvel(),alpha=1-Math.exp(-14*dt);direction.multiplyScalar(speed);
+ if(body.isDynamic())body.setLinvel({x:T.MathUtils.lerp(velocity.x,direction.x,alpha),y:velocity.y,z:T.MathUtils.lerp(velocity.z,direction.z,alpha)},true);
+ else body.setTranslation(position.addScaledVector(direction,dt),true);
+ if(direction.lengthSq()>.001){const angle=Math.atan2(direction.x,direction.z);let old=(a.modelYaw||0)*rad;
+ a.modelYaw=(old+Math.atan2(Math.sin(angle-old),Math.cos(angle-old))*alpha)/rad}}
+ }
+ this.physics.step();
+ for(const n of this.nodes.values())if(n.body){const pt=v().copy(n.body.translation());n.root.parent.worldToLocal(pt);place(n.a,pt);n.root.position.copy(pt);
+ if(n.body.isDynamic()&&!n.player){const q=new T.Quaternion().copy(n.body.rotation());n.root.quaternion.copy(n.root.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q));
+ n.a.modelPitch=n.root.rotation.x/rad;n.a.modelYaw=n.root.rotation.y/rad;n.a.modelRoll=n.root.rotation.z/rad}
+ if(n.player&&n.a.y < -600){place(n.a,n.spawn);n.body.setTranslation(n.spawn,true);n.body.setLinvel(v(),true)}}
+ }
+ follow(dt){
+ const n=this.target;if(!n||this.mode==='free')return;
+ const target=n.root.getWorldPosition(v());target.y+=n.root.scale.y*.28;
+ const d=this.distance;const offset=v(Math.sin(this.yaw)*Math.cos(this.pitch),Math.sin(this.pitch),Math.cos(this.yaw)*Math.cos(this.pitch)).multiplyScalar(d);
+ if(this.mode==='top')offset.set(0,d,.001);if(this.mode==='iso')offset.set(.6,.65,.6).multiplyScalar(d);
+ if(this.mode==='follow')offset.set(0,d*.5,d);
+ if(this.mode==='first'){this.camera.position.copy(target);this.camera.lookAt(target.clone().sub(offset));n.root.visible=false;return}
+ n.root.visible=n.a.visible;
+ if(this.physics&&offset.length()>.1){const dir=offset.clone().normalize();const ray=new R.Ray(target,dir);
+ const hit=this.physics.castRay(ray,offset.length(),true,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,n.collider,n.body);
+ if(hit)offset.setLength(Math.max(.08,hit.timeOfImpact-.15))}
+ const eye=target.clone().add(offset);this.camera.position.lerp(eye,1-Math.exp(-10*dt));
+ if(this.physics){const arm=this.camera.position.clone().sub(target),len=arm.length();if(len>.01){arm.normalize();const hit=this.physics.castRay(new R.Ray(target,arm),len,true,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,n.collider,n.body);if(hit)this.camera.position.copy(target).addScaledVector(arm,Math.max(.05,hit.timeOfImpact-.1))}}this.camera.lookAt(target);
+ }
+ draw(dt,playing,paused,actors,assets,settings,selected){
+ this.sync(actors,assets);if(playing&&!this.playing)this.start();this.orbit.enabled=!this.gizmo.dragging&&(!playing||this.mode==='free');
+ this.grid.visible=this.axes.visible=!playing;if(!playing&&this.gizmo.object?.userData.actor!==selected)this.select(selected);
+ if(playing&&!paused){this.acc=Math.min((this.acc||0)+dt,.2);while(this.physics&&this.acc>=1/60){this.step(1/60);this.acc-=1/60}
+ for(const n of this.nodes.values())n.mixer?.update(dt);this.follow(dt);
+ for(const e of [...this.effects]){e.age+=dt;const p=e.mesh.geometry.attributes.position;
+ for(let i=0;i<p.count;i++){e.velocity[i*3+1]-=5*dt;p.setXYZ(i,p.getX(i)+dt*e.velocity[i*3],p.getY(i)+dt*e.velocity[i*3+1],p.getZ(i)+dt*e.velocity[i*3+2])}p.needsUpdate=true;
+ if(e.age>1.3){e.mesh.removeFromParent();dispose(e.mesh);this.effects.splice(this.effects.indexOf(e),1)}}}
+ if(this.orbit.enabled){if(document.activeElement===this.canvas&&!this.gizmo.dragging){const keys=this.keys,forward=this.camera.getWorldDirection(v()),right=v().crossVectors(forward,this.camera.up).normalize();const delta=forward.multiplyScalar(Number(keys.has('KeyW'))-Number(keys.has('KeyS'))).addScaledVector(right,Number(keys.has('KeyD'))-Number(keys.has('KeyA')));delta.y+=Number(keys.has('KeyE'))-Number(keys.has('KeyQ'));delta.multiplyScalar(dt*(keys.has('ShiftLeft')?15:5));this.camera.position.add(delta);this.orbit.target.add(delta)}this.orbit.update()}
+ const c=this.canvas,w=Math.max(1,c.clientWidth),h=Math.max(1,c.clientHeight),aspect=w/h;
+ if(this.camera.isPerspectiveCamera)this.camera.aspect=aspect;else Object.assign(this.camera,{left:-8*aspect,right:8*aspect,top:8,bottom:-8});
+ this.camera.updateProjectionMatrix();const ratio=settings.ratio;
+ if(this.renderer.getPixelRatio()!==ratio||c.width!==Math.floor(w*ratio)||c.height!==Math.floor(h*ratio)){this.renderer.setPixelRatio(ratio);this.renderer.setSize(w,h,false);this.composer?.setPixelRatio(ratio);this.composer?.setSize(w,h)}
+ this.renderer.shadowMap.enabled=settings.quality!=='low';const shadowSize=({low:256,medium:512,high:1024,ultra:2048})[settings.quality]||1024;if(this.sun.shadow.mapSize.x!==shadowSize){this.sun.shadow.mapSize.set(shadowSize,shadowSize);this.sun.shadow.map?.dispose();this.sun.shadow.map=null}
+ const fx=settings.effects;if(fx!==this.fx||this.postCamera!==this.camera){if(this.composer){for(const pass of this.composer.passes)pass.dispose?.();this.composer.dispose();this.composer=null}
+ this.fx=fx;this.postCamera=this.camera;if(fx!=='none'){this.composer=new EffectComposer(this.renderer);
+ this.composer.addPass(fx==='ssao'?new SSAOPass(this.scene,this.camera,w,h):new RenderPass(this.scene,this.camera));
+ if(fx==='bloom')this.composer.addPass(new UnrealBloomPass(new T.Vector2(w,h),.23,.25,1.05));this.composer.addPass(new OutputPass());}}
+ if(this.composer)this.composer.render();else this.renderer.render(this.scene,this.camera);
+ }
+}
+WorldStage.prototype.dropPoint=function(clientX,clientY){const rect=this.canvas.getBoundingClientRect();this.ray.setFromCamera(new T.Vector2((clientX-rect.left)/rect.width*2-1,1-(clientY-rect.top)/rect.height*2),this.camera);return this.ray.ray.intersectPlane(new T.Plane(v(0,1,0),0),v())||v()};
+WorldStage.importFile=async function(file,files){
+ if(file.size>15e6)throw Error('Файл превышает 15 МБ');
+ if(/\.glb$/i.test(file.name))return new Blob([file],{type:'model/gltf-binary'});
+ const urls=[],manager=new T.LoadingManager();manager.setURLModifier(uri=>{if(/^(data:|blob:)/i.test(uri))return uri;const resource=files.find(f=>f.name===decodeURIComponent(uri.split('/').pop()));if(!resource)throw Error('Добавьте файл '+uri);const url=URL.createObjectURL(resource);urls.push(url);return url});
+ try{const {scene,animations}=await new GLTFLoader(manager).parseAsync(await file.text(),'');try{const bytes=await new GLTFExporter().parseAsync(scene,{binary:true,animations});return new Blob([bytes],{type:'model/gltf-binary'})}finally{dispose(scene)}}finally{for(const url of urls)URL.revokeObjectURL(url)}
+};window.OrbizWorld=WorldStage;

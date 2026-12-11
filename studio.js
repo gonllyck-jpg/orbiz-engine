@@ -28,7 +28,7 @@ const runtime=new Runtime(scheduleStageState,(id,task)=>{
   const active=new Set(executing.values());
   for(const node of blockElements())node.classList.toggle('executing',active.has(node.dataset.id));
  });
-},{line:strokes.line,stamp:strokes.stamp,reset:strokes.reset,ask:askOnStage,scene:switchRuntimeScene,...stageSensors,
+},{worldReset:()=>{if(worldView?.playing){worldView.reset(worldSettings(p.space));lastWorldProject=''}},worldCommand:async(type,params,a,body,signal)=>{const view=ensureWorld();if(view&&!signal.aborted)await view.command(type,params,a,body,signal)},line:strokes.line,stamp:strokes.stamp,reset:strokes.reset,ask:askOnStage,scene:switchRuntimeScene,...stageSensors,
  error:msg=>{writeLog(msg,'error');toast(msg,4500)},log:msg=>writeLog(msg)});
 function toast(msg,duration=2100){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),duration)}
 function snapshot(){return {...structuredClone({...p,customAssets:undefined,sounds:undefined}),customAssets:p.customAssets,sounds:p.sounds}}
@@ -75,7 +75,7 @@ function drawActor(ctx,a){
 }
 let sceneGrid;
 function drawScene(ctx,excluded){
- ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ ctx.imageSmoothingEnabled=ctx.orbizFilter!=='pixel';ctx.imageSmoothingQuality='high';
  if(runtime.background==='none'){
   if(p.mode==='3d'){
    if(!sceneGrid){
@@ -95,12 +95,8 @@ function drawScene(ctx,excluded){
  ctx.drawImage(strokes.canvas,0,0);
  for(const a of visibleStageActors())if(a!==excluded)drawActor(ctx,a);
 }
-function drawStage(t){
- runtime.tick((t-lastTick)/1000);lastTick=t;
- if(!runtime.paused)artFrame=Math.floor(t/16.67);
- drawScene($('stage').getContext('2d'));
- requestAnimationFrame(drawStage);
-}
+function drawStage(t){drawDisplay(t)}
+
 function thumbnail(id,kind,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;c.setAttribute('aria-hidden','true');const x=c.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
  if(kind==='backgrounds')drawBackground(x,id,w,h,()=>repaintThumbnail(c,id,kind));else drawSprite(x,id,w/2,h-5,h-10,'idle',0,1,()=>repaintThumbnail(c,id,kind));return c}
 function renderSprites(){
@@ -127,15 +123,15 @@ function renderLibrary(){const bar=$('libraryTabs');bar.innerHTML='';for(const [
  $('manageLibrary').hidden=libraryTab==='sounds';
  $('drawAsset').hidden=libraryTab==='sounds';
  if(libraryTab==='sounds'){renderSoundLibrary();return}
- const grid=$('libraryCards'),used=p.assetScope==='project'?usedProjectAssets():null;grid.innerHTML='';assets(libraryTab,p.customAssets).filter(v=>(!used||used.has(v.id))&&!p.removedAssets.includes(v.id)).forEach(v=>{const box=document.createElement('div');box.className='asset-box';const b=document.createElement('button');b.className='asset-card'+(libraryTab==='backgrounds'&&v.id===p.background?' current':'');const kind=libraryTab;b.oncontextmenu=e=>{e.preventDefault();contextMenu(e,[['check',kind==='backgrounds'?'Выбрать фон':'Добавить на сцену',()=>b.click()],['trash','Удалить из библиотеки',()=>removeAsset(v,kind)]],b)};if(kind==='backgrounds')b.setAttribute('aria-pressed',String(v.id===p.background));b.title=(libraryTab==='backgrounds'?'Выбрать фон ':'Добавить на сцену ')+v.name;const field=document.createElement('div');field.className='art-field'+(libraryTab==='backgrounds'?' scenery':'');field.append(thumbnail(v.id,libraryTab,200,92));const label=document.createElement('div');label.className='asset-label';label.textContent=v.name;b.append(field,label);b.onclick=()=>{if(libraryTab!=='backgrounds'&&p.sprites.length>=100){toast('На сцене уже 100 спрайтов');return}before();if(libraryTab==='backgrounds'){p.background=v.id;toast('Выбран фон «'+v.name+'»')}else{const s=sprite(v.id,Math.round((p.sprites.length*68+105)%310-155),-65,p.customAssets);let n=1;while(p.sprites.some(o=>o.name===s.name))s.name=v.name+' '+(++n);p.sprites.push(s);selected=s.id;activeStack=null;toast(s.name+' на сцене')}changed()};const remove=iconButton('Удалить из библиотеки · '+v.name,'trash',()=>removeAsset(v,libraryTab));remove.className='asset-remove';box.append(b,remove);grid.append(box)});if(!grid.children.length){const empty=document.createElement('p');empty.className='empty-script';empty.textContent=used?'В этом разделе пока нет ассетов проекта.':'Раздел пуст. Ассеты можно восстановить в настройках библиотеки.';grid.append(empty)}
+ const grid=$('libraryCards'),used=p.assetScope==='project'?usedProjectAssets():null;grid.innerHTML='';assets(libraryTab,p.customAssets).filter(v=>(!used||used.has(v.id))&&!p.removedAssets.includes(v.id)).forEach(v=>{const box=document.createElement('div');box.className='asset-box';const b=document.createElement('button');b.className='asset-card'+(libraryTab==='backgrounds'&&v.id===p.background?' current':'');const kind=libraryTab;b.oncontextmenu=e=>{e.preventDefault();contextMenu(e,[['check',kind==='backgrounds'?'Выбрать фон':'Добавить на сцену',()=>b.click()],['trash','Удалить из библиотеки',()=>removeAsset(v,kind)]],b)};if(kind==='backgrounds')b.setAttribute('aria-pressed',String(v.id===p.background));if(modelAsset(v.id)){b.draggable=true;b.ondragstart=e=>e.dataTransfer.setData('application/x-orbiz-model',v.id)}b.title=(libraryTab==='backgrounds'?'Выбрать фон ':'Добавить на сцену ')+v.name;const field=document.createElement('div');field.className='art-field'+(libraryTab==='backgrounds'?' scenery':'');field.append(thumbnail(v.id,libraryTab,200,92));const label=document.createElement('div');label.className='asset-label';label.textContent=v.name;b.append(field,label);b.onclick=()=>{if(libraryTab!=='backgrounds'&&p.sprites.length>=100){toast('На сцене уже 100 спрайтов');return}before();if(libraryTab==='backgrounds'){p.background=v.id;toast('Выбран фон «'+v.name+'»')}else{const s=sprite(v.id,Math.round((p.sprites.length*68+105)%310-155),-65,p.customAssets);let n=1;while(p.sprites.some(o=>o.name===s.name))s.name=v.name+' '+(++n);p.sprites.push(s);selected=s.id;activeStack=null;toast(s.name+' на сцене')}changed()};const remove=iconButton('Удалить из библиотеки · '+v.name,'trash',()=>removeAsset(v,libraryTab));remove.className='asset-remove';box.append(b,remove);grid.append(box)});if(!grid.children.length){const empty=document.createElement('p');empty.className='empty-script';empty.textContent=used?'В этом разделе пока нет ассетов проекта.':'Раздел пуст. Ассеты можно восстановить в настройках библиотеки.';grid.append(empty)}
 }
 function pickSprite(){libraryTab='characters';renderLibrary();$('library').scrollIntoView({behavior:'smooth',block:'nearest'});$('library').classList.add('pick');setTimeout(()=>$('library').classList.remove('pick'),1200);$('libraryCards').querySelector('button')?.focus({preventScroll:true})}
 function renderPalette(){
- $('categories').innerHTML=Object.entries(categories).map(([id,name])=>'<button class="cat-button cat-'+id+(category===id?' selected':'')+'" data-cat="'+id+'"><span class="dot" aria-hidden="true"></span>'+name+'</button>').join('');
+ $('categories').innerHTML=Object.entries(categories).filter(([id])=>nativeWorld()||!Object.hasOwn(worldCategories,id)).map(([id,name])=>'<button class="cat-button cat-'+id+(category===id?' selected':'')+'" data-cat="'+id+'"><span class="dot" aria-hidden="true"></span>'+name+'</button>').join('');
  $('categories').querySelectorAll('button').forEach(b=>b.onclick=()=>{category=b.dataset.cat;$('blockSearch').value='';renderPalette()});
  const query=$('blockSearch').value.trim().toLocaleLowerCase('ru');$('categoryName').textContent=query?'Результаты':categories[category];$('palette').innerHTML='';
  const customNames=procedures();
- const matches=Object.keys(definitions).filter(k=>k!=='define'&&k!=='variableChip'&&(k!=='call'||!customNames.length)).filter(k=>query?definitions[k].map(t=>typeof t==='string'?t:t.options?Object.values(t.options).join(' '):t.value).join(' ').toLocaleLowerCase('ru').includes(query):definitions[k][0]===category);
+ const matches=Object.keys(definitions).filter(k=>(nativeWorld()||!Object.hasOwn(worldCategories,definitions[k][0]))&&k!=='define'&&k!=='variableChip'&&(k!=='call'||!customNames.length)).filter(k=>query?definitions[k].map(t=>typeof t==='string'?t:t.options?Object.values(t.options).join(' '):t.value).join(' ').toLocaleLowerCase('ru').includes(query):definitions[k][0]===category);
  if(query){
   const score=id=>{
    const label=definitions[id].slice(1).find(t=>typeof t==='string'&&t!=='@flag').toLocaleLowerCase('ru');
@@ -334,7 +330,7 @@ function evaluateBlockFromCanvas(b,fromHere=false){
  if(live&&script.length)runtime.runJob(live,live.id+'\0manual:'+b.id,(signal,frame)=>runtime.sequence(script,live,signal,frame));
  renderStageState();
 }
-function render(){$('projectMode').textContent=p.mode.toUpperCase();$('projectTitle').textContent=p.title;$('projectTitle').toggleAttribute('data-wordmark',p.title===ORBIZ);document.title=p.title===ORBIZ?ORBIZ:p.title+' · '+ORBIZ;$('sceneLabel').textContent=p.sceneTitle;renderVariableNames();renderSprites();renderScripts();renderPalette();renderLibrary()}
+function render(){worldTools();if(!nativeWorld())$('properties').onclick=propertiesDialog;$('projectMode').textContent=p.mode.toUpperCase();$('projectTitle').textContent=p.title;$('projectTitle').toggleAttribute('data-wordmark',p.title===ORBIZ);document.title=p.title===ORBIZ?ORBIZ:p.title+' · '+ORBIZ;$('sceneLabel').textContent=p.sceneTitle;renderVariableNames();renderSprites();renderScripts();renderPalette();renderLibrary()}
 function dialog(title){$('dialogTitle').textContent=title;$('dialogBody').replaceChildren();if(!$('dialog').open)$('dialog').showModal();return $('dialogBody')}
 function menu(title,actions){const body=dialog(title);for(const [glyph,label,act] of actions){const b=document.createElement('button');b.className='menu-item';b.innerHTML=icon(glyph)+esc(label);b.onclick=()=>{$('dialog').close();act()};body.append(b)}}
 function confirmAction(title,msg,act){const body=dialog(title);const t=document.createElement('p');t.textContent=msg;body.append(t);const row=document.createElement('div');row.className='row-end';for(const [label,doIt] of [['Отмена',false],['Удалить',true]]){const b=document.createElement('button');b.className=doIt?'primary':'outline';b.textContent=label;b.onclick=()=>{$('dialog').close();if(doIt)act()};row.append(b)}body.append(row)}
@@ -343,11 +339,11 @@ function openProject(next){$('workspace').scrollTo(0,0);chosen.clear();blockClip
 function chooseProjectMode(){
  const body=dialog('Новый проект');
  const choices=document.createElement('div');choices.className='template-grid';
- for(const [mode,description] of [['2d','Плоская сцена для спрайтов и фонов'],['3d','Перспектива, глубина и сетка для 3D-моделей']]){
+ for(const [mode,description] of [['2d','Плоская сцена для спрайтов и фонов'],['3d','Трёхмерная сцена, камеры и физика']]){
   const card=actionButton('',()=>{
    const next=project(false);
    next.mode=mode;
-   if(mode==='3d'){next.background='none';next.sprites=[]}
+   if(mode==='3d'){next.background='none';next.sprites=[];next.space=worldSettings()}
    openProject(next);rename();
   },'template-card','monitor');
   const name=document.createElement('b');name.textContent=mode.toUpperCase();
@@ -359,9 +355,9 @@ function chooseProjectMode(){
 function projects(){listProjects()}
 function download(){const url=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=p.title.replace(/[<>:"/\\|?*]/g,'-')+'.orbiz';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 $('fileInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{if(file.size>32e6)throw Error('Файл слишком большой');const next=validated(JSON.parse(await file.text()));openProject(next);toast('Проект открыт')}catch{toast('Не удалось прочитать файл проекта')}};
-$('projectMenu').onclick=()=>menu('Проект',[['folder','Мои проекты',projects],['layers','Выбрать пример',templatesDialog],['monitor','Сцены проекта',sceneDialog],['plus','Новый проект',chooseProjectMode],['pencil','Переименовать',rename],['download','Скачать проект',download],['download','Скачать игру HTML',exportPlayer],['upload','Открыть из файла',()=>$('fileInput').click()]]);
+$('projectMenu').onclick=()=>menu('Проект',[['folder','Мои проекты',projects],['layers','Выбрать пример',templatesDialog],['monitor','Сцены проекта',sceneDialog],...(p.mode==='3d'&&!p.space?[['monitor','Открыть в трёхмерном пространстве',()=>{before();p.space=worldSettings();changed()}]]:[]),['plus','Новый проект',chooseProjectMode],['pencil','Переименовать',rename],['download','Скачать проект',download],['download','Скачать игру HTML',exportPlayer],['upload','Открыть из файла',()=>$('fileInput').click()]]);
 $('rename').onclick=rename;$('closeDialog').onclick=()=>$('dialog').close();$('dialog').onclick=e=>{if(e.target===$('dialog')){const r=$('dialog').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('dialog').close()}};
-$('addSprite').onclick=pickSprite;$('run').onclick=()=>{runtime.start(p);$('stage').focus({preventScroll:true})};$('stop').onclick=()=>runtime.reset(p);
+$('addSprite').onclick=pickSprite;$('run').onclick=()=>{runtime.start(p);$(nativeWorld()?'worldCanvas':'stage').focus({preventScroll:true})};$('stop').onclick=()=>runtime.reset(p);
 $('expand').onclick=async()=>{try{if(!document.fullscreenElement)await $('stageWrap').requestFullscreen();else await document.exitFullscreen()}catch{toast('Полный экран недоступен в этом окне')}};
 $('undo').onclick=()=>undoRedo(true);$('redo').onclick=()=>undoRedo(false);
 $('projectAssetsOnly').onclick=()=>{p.assetScope=p.assetScope==='project'?'all':'project';renderLibrary();persist()};
@@ -418,5 +414,5 @@ $('clearBg').onclick=()=>{before();p.background='none';changed()};
 $('multiSelect').onclick=()=>{selectMode=!selectMode;$('multiSelect').setAttribute('aria-pressed',String(selectMode));if(selectMode)toast('Нажимайте на блоки, чтобы собрать выделение')};
 
 const namesList=document.createElement('datalist');namesList.id='variableNames';document.body.append(namesList);
-zoom=limit(Number(pref('script-scale','1'))||1,.5,2);wireWorkspace();wireResources();wirePanels();wireLayout();wireAppearance();wireRuntimeTools();wireSounds();wireBlockLibraries();$('manageScenes').onclick=sceneDialog;$('openJournal').onclick=openJournal;bootStudio();
+zoom=limit(Number(pref('script-scale','1'))||1,.5,2);wireWorld();wireWorkspace();wireResources();wirePanels();wireLayout();wireAppearance();wireRuntimeTools();wireSounds();wireBlockLibraries();$('manageScenes').onclick=sceneDialog;$('openJournal').onclick=openJournal;bootStudio();
 
