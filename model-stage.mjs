@@ -31,7 +31,7 @@ async function load(bytes) {
   scene.add(pivot,key,rim,new AmbientLight(0xffffff,1.5));
   const canvas = document.createElement('canvas');
   canvas.width=canvas.height=resolution;
-  return {scene,pivot,camera,canvas,yaw:null,pitch:null};
+  return {scene,pivot,camera,canvas,yaw:null,pitch:null,roll:null};
 }
 
 function softwareDraw(state,ctx) {
@@ -62,10 +62,10 @@ function softwareDraw(state,ctx) {
   }
 }
 
-function view(state,yaw=0,pitch=0){
-  if(state.yaw===yaw&&state.pitch===pitch)return state.canvas;
-  state.yaw=yaw;state.pitch=pitch;
-  state.pivot.rotation.set(pitch*Math.PI/180,yaw*Math.PI/180,0,'YXZ');
+function view(state,yaw=0,pitch=0,roll=0){
+  if(state.yaw===yaw&&state.pitch===pitch&&state.roll===roll)return state.canvas;
+  state.yaw=yaw;state.pitch=pitch;state.roll=roll;
+  state.pivot.rotation.set(pitch*Math.PI/180,yaw*Math.PI/180,roll*Math.PI/180,'YXZ');
   state.pivot.updateMatrixWorld(true);
   const ctx=state.canvas.getContext('2d');
   ctx.clearRect(0,0,resolution,resolution);

@@ -65,7 +65,7 @@ function drawActor(ctx,a){
  const h=76*a.size/100,x=240+a.x,y=135-a.y;
  ctx.save();ctx.globalAlpha=(a.opacity??100)/100;ctx.translate(x,y-h/2);ctx.rotate(spriteRotation(a));
  const facing=a.rotation==='fixed'?1:a.rotation==='flip'&&!a.drive?(Math.cos(a.angle*Math.PI/180)<0?-1:1):a.facing;
- const model=modelFrame(a.asset,a.modelYaw??0,a.modelPitch??0);
+ const model=modelFrame(a.asset,a.modelYaw??0,a.modelPitch??0,a.modelRoll??0);
  if(model){ctx.imageSmoothingEnabled=true;ctx.drawImage(model,-h/2,-h/2,h,h)}
  else drawSprite(ctx,a.asset,0,h/2,h,a.pose,Math.floor(artFrame*(a.tempo??100)/100),facing);
  ctx.restore();

@@ -25,6 +25,7 @@ class Runtime {
     this.sceneTitle=project.sceneTitle;
     this.backdrops=Object.keys(backdropOptions(project.customAssets,project.removedAssets));
     this.costumes=new Map([...assets('characters',project.customAssets),...assets('props',project.customAssets)].map(v=>[v.id,v.name]));
+    this.models=new Set(project.customAssets.filter(asset=>asset.glb).map(asset=>asset.id));
     this.sounds=project.sounds||[];
     this.actors=project.sprites.map(s=>({...s,locals:new Map((s.variables||[]).map(v=>[v.name,structuredClone(v.value)])),
       facing:1,speech:'',volume:.45,pan:0,pen:false,penColor:'#21c997',penWidth:3}));
@@ -289,6 +290,13 @@ class Runtime {
       case 'tempo':a.tempo=p.n;break;
       case 'move':{const r=a.angle*Math.PI/180;move(a.x+Math.cos(r)*p.n,a.y-Math.sin(r)*p.n);break}
       case 'turn':a.angle=(a.angle+p.n)%360;break;
+      case 'modelTurn':case 'modelOrient':{
+        if(!this.models.has(a.asset)||!Object.hasOwn(modelAxes,p.axis))break;
+        const key=modelAxes[p.axis];
+        const degrees=Number(p.n)+(block.type==='modelTurn'?a[key]??0:0);
+        a[key]=((degrees+180)%360+360)%360-180;
+        break;
+      }
       case 'dx':move(a.x+p.n,a.y);break;
       case 'dy':move(a.x,a.y+p.n);break;
       case 'setX':move(p.x,a.y);break;
@@ -435,3 +443,4 @@ class Runtime {
     }
   }
 }
+

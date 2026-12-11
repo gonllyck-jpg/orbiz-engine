@@ -5,6 +5,8 @@ const poses={idle:'ожидание',walk:'ходьба',jump:'прыжок',dan
 const keys={KeyW:'W',KeyA:'A',KeyS:'S',KeyD:'D',' ':'пробел',ArrowLeft:'влево',ArrowRight:'вправо',ArrowUp:'вверх',ArrowDown:'вниз',Enter:'Enter'};
 const field=(key,value,min,max)=>({key,value,min,max});
 const choice=(key,value,options)=>({key,value,options});
+const modelAxes={x:'modelPitch',y:'modelYaw',z:'modelRoll'};
+const axisOptions={x:'X',y:'Y',z:'Z'};
 const definitions={
  drive:['presets','ходьба',choice('scheme','both',{both:'WASD + стрелки',wasd:'WASD',arrows:'стрелки'}),field('speed',90,1,480),'ш/с'],
  face:['motion','направление',field('n',0,-360,360),'°'],
@@ -13,6 +15,8 @@ const definitions={
  multiply:['data','умножить',field('name','счёт'),'на',field('n',2,-999999,999999)],
  move:['motion','идти',field('n',10,-480,480),'шагов'],
  turn:['motion','повернуться на',field('n',15,-360,360),'°'],
+ modelTurn:['motion','повернуть 3D по оси',choice('axis','y',axisOptions),'на',field('n',15,-360,360),'°'],
+ modelOrient:['motion','задать поворот 3D по оси',choice('axis','y',axisOptions),'на',field('n',0,-360,360),'°'],
  goto:['motion','перейти в x',field('x',0,-240,240),'y',field('y',0,-135,135)],
  dx:['motion','изменить x на',field('n',10,-480,480)],
  dy:['motion','изменить y на',field('n',10,-270,270)],
@@ -125,9 +129,7 @@ function validated(data){
   const s=sprite(raw.asset,number(raw.x,0,-240,240),number(raw.y,0,-135,135),customAssets);s.id=uniqueId(raw.id);s.size=number(raw.size,100,10,250);s.name=text(raw.name,30)||s.name;
   s.angle=number(raw.angle,0,-360,360);s.opacity=number(raw.opacity,100,0,100);s.tempo=number(raw.tempo,100,10,300);s.visible=raw.visible!==false;s.pose=Object.hasOwn(poses,raw.pose)?raw.pose:'idle';
   s.rotation=['all','flip','fixed'].includes(raw.rotation)?raw.rotation:'all';
-  if(raw.modelYaw!==undefined||raw.modelPitch!==undefined){
-   s.modelYaw=number(raw.modelYaw,0,-180,180);s.modelPitch=number(raw.modelPitch,0,-90,90);
-  }
+  for(const key of Object.values(modelAxes))if(raw[key]!==undefined)s[key]=number(raw[key],0,-180,180);
   s.wardrobe=Array.isArray(raw.wardrobe)?[...new Set([...raw.wardrobe.filter(id=>costumes.has(id)),raw.asset])]:[raw.asset];
   locals=cleanVariables(raw.variables);s.variables=[...locals.values()];
   s.scripts=raw.scripts.map(stack=>{

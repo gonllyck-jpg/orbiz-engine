@@ -132,7 +132,7 @@ async function readModel(blob,name){
   modelViews.set(asset,{state});
   return asset;
 }
-function modelFrame(id,yaw,pitch){
+function modelFrame(id,yaw,pitch,roll){
   const asset=modelAsset(id);
   if(!asset)return null;
   let record=modelViews.get(asset);
@@ -143,7 +143,7 @@ function modelFrame(id,yaw,pitch){
       .then(state=>{record.state=state})
       .catch(()=>{toast('Не удалось загрузить 3D-модель «'+asset.name+'»')});
   }
-  return record.state?OrbizModelStage.view(record.state,yaw,pitch):null;
+  return record.state?OrbizModelStage.view(record.state,yaw,pitch,roll):null;
 }
 
 function customImage(id,ready){
