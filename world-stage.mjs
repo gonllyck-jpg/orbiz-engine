@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {planFlight} from './flight-route.mjs';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {TransformControls} from 'three/addons/controls/TransformControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
@@ -43,7 +44,7 @@ class WorldStage{
  Object.assign(this.sun.shadow.camera,{left:-24,right:24,top:24,bottom:-24,far:80});this.sun.shadow.bias=-.0005;
  this.ambient=new T.HemisphereLight(0xe5f5ff,0xa3a284,1.7);this.scene.add(this.sun,this.ambient);
  this.perspective=new T.PerspectiveCamera(52,1,.05,600);this.ortho=new T.OrthographicCamera(-12,12,8,-8,.05,600);
- this.camera=this.perspective;this.camera.position.set(10,8,13);
+ this.scene.add(this.perspective,this.ortho);this.camera=this.perspective;this.camera.position.set(10,8,13);
  this.orbit=new OrbitControls(this.camera,canvas);this.orbit.target.set(0,.8,0);this.orbit.update();
  this.gizmo=new TransformControls(this.camera,canvas);this.gizmo.setSize(.75);this.scene.add(this.gizmo.getHelper());
  this.gizmo.addEventListener('dragging-changed',({value})=>{this.orbit.enabled=!value;if(value)ui.before();else this.commit()});
@@ -76,7 +77,7 @@ class WorldStage{
  camera.position.copy(this.camera.position);camera.quaternion.copy(this.camera.quaternion);this.camera=camera;this.orbit.object=camera;this.gizmo.camera=camera;this.orbit.update()}
  clearBatches(){for(const batch of this.batches||[]){for(const n of batch.members)if(n.mesh)n.mesh.visible=true;batch.mesh.removeFromParent();batch.mesh.dispose()}this.batches=[];this.batchKey=''}
  batchStatics(){
- const eligible=[...this.nodes.values()].filter(n=>n.mesh&&n.config.body==='fixed'&&!n.a.scripts.length&&!n.config.parent&&n.root.visible&&n.root.children.length===1);
+ const eligible=[...this.nodes.values()].filter(n=>n.mesh&&n.config.body==='fixed'&&!n.a.scripts.length&&!n.config.parent&&!n.config.utility&&n.root.visible&&n.root.children.length===1);
  const key=eligible.map(n=>n.a.id).join('/');if(key!==this.batchKey){this.clearBatches();this.batchKey=key;const byType=new Map();
  for(const n of eligible){const k=[n.config.shape,n.config.color,n.config.metal,n.config.rough].join('/');const group=byType.get(k)||[];group.push(n);byType.set(k,group)}
  for(const members of byType.values()){if(members.length<4)continue;const first=members[0].mesh,mesh=new T.InstancedMesh(first.geometry,first.material,members.length);mesh.castShadow=mesh.receiveShadow=true;this.scene.add(mesh);this.batches.push({mesh,members,fresh:true});for(const n of members)n.mesh.visible=false}}
@@ -105,22 +106,22 @@ class WorldStage{
  const box=new T.Box3().setFromObject(scene),extent=box.getSize(v()),s=1/Math.max(.001,extent.x,extent.y,extent.z);
  n.modelExtent=extent.multiplyScalar(s);
  if(n.collider?.shapeType()===R.ShapeType.Cuboid){const half=root.getWorldScale(v()).multiply(n.modelExtent).multiplyScalar(.5);n.collider.setHalfExtents({x:Math.max(.015,half.x),y:Math.max(.015,half.y),z:Math.max(.015,half.z)})}
- const group=new T.Group();group.scale.setScalar(s);scene.position.sub(box.getCenter(v()));group.add(scene);root.add(group);
- scene.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});n.clips=animations;n.mixer=new T.AnimationMixer(scene);
+ const group=new T.Group();if(!n.config.cameraHands){group.scale.setScalar(s);scene.position.sub(box.getCenter(v()))}group.add(scene);root.add(group);n.skinRoot=scene;
+ scene.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=!n.config.cameraHands;if(n.config.cameraHands)m.frustumCulled=false}});n.clips=animations;n.mixer=new T.AnimationMixer(scene);
  }).catch(e=>this.ui.error(e.message));
  }else if(n.config.shape!=='group'){const mesh=new T.Mesh(geometry(n.config.shape),new T.MeshStandardMaterial({color:n.config.color,metalness:n.config.metal,roughness:n.config.rough,side:T.DoubleSide}));
  mesh.castShadow=mesh.receiveShadow=true;n.mesh=mesh;root.add(mesh)}
  this.transform(n);return n;
  }
  transform(n){const {a,root}=n;root.position.copy(pos(a));root.rotation.set((a.modelPitch||0)*rad,(a.modelYaw||0)*rad,(a.modelRoll||0)*rad,'YXZ');
- root.scale.fromArray(n.config.scale).multiplyScalar(a.size/100);root.visible=a.visible}
+ root.scale.fromArray(n.config.scale).multiplyScalar(a.size/100);root.visible=a.visible;if(n.config.utility&&n.mesh)n.mesh.visible=false}
  reparentTransform(id){
   const o=this.nodes.get(id)?.root;if(!o)return null;o.updateWorldMatrix(true,false);
   const position=v(),scale=v(),rotation=new T.Quaternion();o.matrixWorld.decompose(position,rotation,scale);const e=new T.Euler().setFromQuaternion(rotation,'YXZ');
   return {position:position.toArray(),angles:[e.x/rad,e.y/rad,e.z/rad],scale:scale.toArray()};
  }
  makeBody(n,kind){
- if(!this.physics)return;if(n.config.shape==='group')kind='off';if(n.body)this.physics.removeRigidBody(n.body);n.body=null;n.collider=null;n.kind=kind;if(kind==='off')return;
+ if(!this.physics)return;if(n.config.shape==='group'||n.config.cameraHands||n.config.skin)kind='off';if(n.body)this.physics.removeRigidBody(n.body);n.body=null;n.collider=null;n.kind=kind;if(kind==='off')return;
  const dynamic=kind==='dynamic';const desc=dynamic?R.RigidBodyDesc.dynamic():kind==='kinematic'?R.RigidBodyDesc.kinematicPositionBased():R.RigidBodyDesc.fixed();
  const pt=n.root.getWorldPosition(v()),q=n.root.getWorldQuaternion(new T.Quaternion());
  desc.setTranslation(pt.x,pt.y,pt.z).setRotation(q);if(n.player||n.chase)desc.lockRotations().setCcdEnabled(true);
@@ -142,7 +143,7 @@ class WorldStage{
  if(!this.gizmo.dragging||this.gizmo.object!==n.root)this.transform(n);
  }
  for(const n of this.nodes.values()){
- let parent=this.nodes.get(n.config.parent)?.root;for(let o=parent;o;o=o.parent)if(o===n.root){parent=null;break}
+ let parent=this.playing&&n.config.cameraHands?this.camera:this.nodes.get(n.config.parent)?.root;for(let o=parent;o;o=o.parent)if(o===n.root){parent=null;break}
  if(n.root.parent!==(parent||this.scene))(parent||this.scene).add(n.root)}
  }
  async begin(){await ready();if(!this.playing)return;if(!this.physics){this.physics=new R.World({x:0,y:-9.81,z:0});this.physics.timestep=1/60;
@@ -170,15 +171,16 @@ class WorldStage{
  case 'mass3':n.collider?.setMass(p.n);break;case 'friction3':n.collider?.setFriction(p.n);break;case 'bounce3':n.collider?.setRestitution(p.n);break;
  case 'force3':if(b){if(p.kind==='force')b.addForce(p,true);else b.applyImpulse(p,true)}break;
  case 'near3':if(target&&n.root.getWorldPosition(v()).distanceTo(target.root.getWorldPosition(v()))<p.n)await body();break;
- case 'contact3':if(n.collider&&target?.collider){let touch=this.physics.intersectionPair(n.collider,target.collider);
+ case 'contact3':if(n.collider&&target?.collider){let touch=n.pursuitContact===target.a.id||this.physics.intersectionPair(n.collider,target.collider);
  this.physics.contactPair(n.collider,target.collider,m=>{if(m.numContacts())touch=true});if(touch)await body()}break;
  case 'chase3':case 'flyChase':{
   if(!n.collider||n.kind==='sensor'){this.ui.error(a.name+': NPC нужно тело со столкновениями');break}
   if(!target&&p.target!=='@player'){this.ui.error(a.name+': цель «'+p.target+'» отсутствует или имя неоднозначно');break}
   if(target===n){this.ui.error(a.name+': NPC не может следовать за собой');break}
   const flying=type==='flyChase';
+  n.pursuitContact=null;
   n.chase={ref:p.target,speed:p.n,distance:flying?p.distance:.65,flying,obstacleSide:0};
-  if(n.kind==='fixed')this.makeBody(n,'kinematic');
+  if(n.kind==='fixed'||n.config.pursuit&&!n.body.isKinematic())this.makeBody(n,'kinematic');
   if(n.body.isDynamic()){n.body.lockRotations(true,true);n.body.enableCcd(true);if(flying)n.body.setGravityScale(0,true)}
   if(flying){n.hoverY=n.body.translation().y;a.modelPitch=a.modelRoll=0;n.collider.setFriction(.08);n.collider.setFrictionCombineRule(R.CoefficientCombineRule.Min)}
   break
@@ -209,6 +211,7 @@ class WorldStage{
  }
  chaseMotion(n,position,dt){
   const {chase,body,collider}=n,target=this.targetFor(chase.ref);
+  if(n.config.pursuit)return this.pursuitMotion(n,target,position,dt);
   if(!target||target===n)return v();
   const goal=target.root.getWorldPosition(v()).sub(position);
   if(!chase.flying)goal.y=0;
@@ -234,6 +237,59 @@ class WorldStage{
    if(clear(axis,ahead)){if(i<2)chase.obstacleSide=i===0?bypass:-bypass;return axis.multiplyScalar(speed*.6)}
   }
   return v();
+ }
+ pursuitMotion(n,target,position,dt){
+  const chase=n.chase;
+  if(!target||this.ui.round?.()!==1||!n.a.visible){chase.path=null;chase.velocity=v();n.pursuitContact=null;return v()}
+  const seconds=this.ui.clock?.()||0;const speed=seconds>=28?chase.speed+3.45:seconds>=12?chase.speed+1.75:chase.speed;
+  chase.speedNow=speed;
+  const goal=target.root.getWorldPosition(v());goal.y=T.MathUtils.clamp(goal.y+.04,1.05,3.8);
+  const bounds={left:-6.30,right:20.3,front:-19.6,back:7.65};
+  chase.replan=(chase.replan||0)-dt;
+  const clear=(direction,distance)=>!this.physics.castShape(n.body.translation(),n.body.rotation(),direction,n.collider.shape,
+   .02,distance,false,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,n.collider,n.body,other=>{
+    if(other.handle===target.collider?.handle)return false;
+    const touch=n.collider.contactCollider(other,.035);return !touch||direction.dot(touch.normal1)>.04;
+   });
+  if(chase.replan<=0||!chase.path?.length){
+   chase.obstacles??=[...this.nodes.values()].filter(o=>o!==n&&o!==target&&o.kind==='fixed'&&o.config.shape!=='terrain')
+    .map(o=>new T.Box3().setFromObject(o.root)).filter(box=>box.max.y>.9);
+   chase.path=planFlight(position,goal,chase.obstacles,bounds);chase.replan=.18;
+  }
+  while(chase.path.length>1&&Math.hypot(position.x-chase.path[0].x,position.z-chase.path[0].z)<.26)chase.path.shift();
+  const next=chase.path[0]||goal;
+  const heading=v(next.x-position.x,0,next.z-position.z);
+  const direct=v(goal.x-position.x,0,goal.z-position.z);
+  if(heading.lengthSq()<.04)heading.copy(direct);
+  heading.normalize();
+  const climb=T.MathUtils.clamp((goal.y-position.y)*2.1,-2.2,2.2);
+  const desired=heading.multiplyScalar(speed);desired.y=climb;
+  const old=chase.velocity||v();
+  const turn=old.clone().lerp(desired,1-Math.exp(-11*dt));
+  const usable=velocity=>velocity.lengthSq()<.001||clear(velocity.clone().normalize(),velocity.length()*dt+.065);
+  if(usable(turn)){chase.velocity=turn;return turn}
+  const sidestep=[0,.42,-.42,.84,-.84,1.25,-1.25,1.58,-1.58,2.2,-2.2]
+   .map(angle=>desired.clone().applyAxisAngle(v(0,1,0),angle).multiplyScalar(.73))
+   .find(usable);
+  if(sidestep){chase.velocity=sidestep;return sidestep}
+  chase.replan=0;chase.velocity=v();return chase.velocity;
+ }
+ renderAvatars(dt,playing,paused){
+  if(!playing)return;
+  const player=this.player,target=this.target;
+  const first=this.mode==='first'&&player&&target===player;
+  const velocity=player?.body?.linvel(),speed=velocity?Math.hypot(velocity.x,velocity.z):0;
+  if(!paused){this.walkPhase=(this.walkPhase||0)+dt*Math.min(15,4+speed*1.3);this.walkWeight=T.MathUtils.lerp(this.walkWeight||0,Math.min(1,speed/5),Math.min(1,dt*10))}
+  const amount=this.walkWeight||0,phase=this.walkPhase||0;
+  for(const n of this.nodes.values()){
+   if(n.config.cameraHands){n.root.visible=!!first&&n.a.visible;n.root.position.set(Math.sin(phase*.5)*.021*amount,Math.sin(phase)*.016*amount,0);n.root.rotation.set(0,0,Math.sin(phase*.5)*.022*amount);continue}
+   if(!n.config.skin)continue;
+   n.root.visible=n.a.visible&&!first;
+   if(!n.skinRoot)continue;
+   for(const [name,sign] of [['Arm_L',1],['Arm_R',-1],['Leg_L',-1],['Leg_R',1]]){
+    const limb=n.skinRoot.getObjectByName(name);if(limb)limb.rotation.x=Math.sin(phase)*sign*.46*amount;
+   }
+  }
  }
  renderColliders(){
   if(!this.debug||!this.physics){if(this.debugLines)this.debugLines.visible=false;return}
@@ -276,6 +332,7 @@ class WorldStage{
  a.modelYaw=(old+Math.atan2(Math.sin(angle-old),Math.cos(angle-old))*alpha)/rad}}
  }
  this.physics.step();
+ for(const n of this.nodes.values())if(n.config.pursuit&&n.collider&&this.player?.collider&&this.ui.round?.()===1)this.physics.contactPair(n.collider,this.player.collider,manifold=>{if(manifold.numContacts())n.pursuitContact=this.player.a.id});
  for(const n of this.nodes.values())if(n.body){const pt=v().copy(n.body.translation());n.root.parent.worldToLocal(pt);place(n.a,pt);n.root.position.copy(pt);
  if(n.body.isDynamic()&&!n.player&&!n.chase){const q=new T.Quaternion().copy(n.body.rotation());n.root.quaternion.copy(n.root.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q));
  n.a.modelPitch=n.root.rotation.x/rad;n.a.modelYaw=n.root.rotation.y/rad;n.a.modelRoll=n.root.rotation.z/rad}
@@ -283,21 +340,23 @@ class WorldStage{
  }
  follow(dt){
  const n=this.target;if(!n||this.mode==='free')return;
- const target=n.root.getWorldPosition(v());target.y+=n.root.scale.y*.28;
+ const target=n.root.getWorldPosition(v());target.y+=this.mode==='first'&&n.config.utility?1.02:n.root.scale.y*.28;
  const d=this.distance;const offset=v(Math.sin(this.yaw)*Math.cos(this.pitch),Math.sin(this.pitch),Math.cos(this.yaw)*Math.cos(this.pitch)).multiplyScalar(d);
  if(this.mode==='top')offset.set(0,d,.001);if(this.mode==='iso')offset.set(.6,.65,.6).multiplyScalar(d);
  if(this.mode==='follow')offset.set(0,d*.5,d);
- if(this.mode==='first'){this.camera.position.copy(target);this.camera.lookAt(target.clone().sub(offset));n.root.visible=false;return}
+ if(this.mode==='first'){if(n.config.utility&&this.camera.isPerspectiveCamera)this.camera.fov=52;this.camera.position.copy(target);this.camera.lookAt(target.clone().sub(offset));n.root.visible=false;return}
  n.root.visible=n.a.visible;
  if(this.physics&&offset.length()>.1){const dir=offset.clone().normalize();const ray=new R.Ray(target,dir);
  const hit=this.physics.castRay(ray,offset.length(),true,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,n.collider,n.body);
  if(hit)offset.setLength(Math.max(.08,hit.timeOfImpact-.15))}
  const eye=target.clone().add(offset);this.camera.position.lerp(eye,1-Math.exp(-10*dt));
- if(this.physics){const arm=this.camera.position.clone().sub(target),len=arm.length();if(len>.01){arm.normalize();const hit=this.physics.castRay(new R.Ray(target,arm),len,true,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,n.collider,n.body);if(hit)this.camera.position.copy(target).addScaledVector(arm,Math.max(.05,hit.timeOfImpact-.1))}}this.camera.lookAt(target);
+ if(this.physics){const arm=this.camera.position.clone().sub(target),len=arm.length();if(len>.01){arm.normalize();const hit=this.physics.castRay(new R.Ray(target,arm),len,true,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,n.collider,n.body);if(hit)this.camera.position.copy(target).addScaledVector(arm,Math.max(.05,hit.timeOfImpact-.1))}}
+ if(n.config.utility&&this.camera.isPerspectiveCamera){const close=this.camera.position.distanceTo(target);this.camera.fov=52+T.MathUtils.clamp((3.1-close)*17,0,24)}
+ this.camera.lookAt(target);
  }
  draw(dt,playing,paused,actors,assets,settings,selected){
  this.sync(actors,assets);if(playing&&!this.playing)this.start();this.orbit.enabled=!this.gizmo.dragging&&(!playing||this.mode==='free');
- this.grid.visible=this.axes.visible=!playing;if(!playing&&this.gizmo.object?.userData.actor!==selected)this.select(selected);
+ this.grid.visible=this.axes.visible=!playing;if(!playing&&this.camera.isPerspectiveCamera)this.camera.fov=52;if(!playing&&this.gizmo.object?.userData.actor!==selected)this.select(selected);
  if(playing&&!paused){this.acc=Math.min((this.acc||0)+dt,.2);while(this.physics&&this.acc>=1/60){this.step(1/60);this.acc-=1/60}
  for(const n of this.nodes.values())n.mixer?.update(dt);this.follow(dt);
  for(const e of [...this.effects]){e.age+=dt;const p=e.mesh.geometry.attributes.position;
@@ -313,7 +372,7 @@ class WorldStage{
  this.fx=fx;this.postCamera=this.camera;if(fx!=='none'){this.composer=new EffectComposer(this.renderer);
  this.composer.addPass(fx==='ssao'?new SSAOPass(this.scene,this.camera,w,h):new RenderPass(this.scene,this.camera));
  if(fx==='bloom')this.composer.addPass(new UnrealBloomPass(new T.Vector2(w,h),.23,.25,1.05));this.composer.addPass(new OutputPass());}}
- this.renderColliders();if(playing)this.batchStatics();if(this.composer)this.composer.render();else this.renderer.render(this.scene,this.camera);
+ this.renderAvatars(dt,playing,paused);this.renderColliders();if(playing)this.batchStatics();if(this.composer)this.composer.render();else this.renderer.render(this.scene,this.camera);
  }
 }
 WorldStage.prototype.dropPoint=function(clientX,clientY){const rect=this.canvas.getBoundingClientRect();this.ray.setFromCamera(new T.Vector2((clientX-rect.left)/rect.width*2-1,1-(clientY-rect.top)/rect.height*2),this.camera);return this.ray.ray.intersectPlane(new T.Plane(v(0,1,0),0),v())||v()};

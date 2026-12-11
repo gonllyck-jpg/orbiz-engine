@@ -37,6 +37,10 @@ function worldObject(raw={}){
  return {shape,color:/^#[0-9a-f]{6}$/i.test(raw.color)?raw.color:'#729eae',
   scale:['x','y','z'].map((_,i)=>bounded(raw.scale?.[i],1,.025,150)),
   body:Object.hasOwn(bodyTypes,raw.body)?raw.body:'fixed',parent:String(raw.parent||'').slice(0,90),
+  ...(raw.utility===true?{utility:true}:{}),
+  ...(raw.skin===true?{skin:true}:{}),
+  ...(raw.cameraHands===true?{cameraHands:true}:{}),
+  ...(raw.pursuit===true?{pursuit:true}:{}),
   metal:bounded(raw.metal,.04,0,1),rough:bounded(raw.rough,.72,0,1)};
 }
 function worldSettings(raw={}){

@@ -2,7 +2,7 @@
 const ORBIZ='ORBIZ';
 const categories = { presets:'Заготовки',motion:'Движение',looks:'Внешность',events:'События',control:'Управление',sound:'Звук',sensing:'Сенсоры',data:'Данные',logic:'Условия' };
 const poses={idle:'ожидание',walk:'ходьба',jump:'прыжок',dance:'танец'};
-const keys={KeyW:'W',KeyA:'A',KeyS:'S',KeyD:'D',KeyE:'E',' ':'пробел',ArrowLeft:'влево',ArrowRight:'вправо',ArrowUp:'вверх',ArrowDown:'вниз',Enter:'Enter'};
+const keys={KeyW:'W',KeyA:'A',KeyS:'S',KeyD:'D',KeyE:'E',KeyV:'V',' ':'пробел',ArrowLeft:'влево',ArrowRight:'вправо',ArrowUp:'вверх',ArrowDown:'вниз',Enter:'Enter'};
 const field=(key,value,min,max)=>({key,value,min,max});
 const choice=(key,value,options)=>({key,value,options});
 const modelAxes={x:'modelPitch',y:'modelYaw',z:'modelRoll'};

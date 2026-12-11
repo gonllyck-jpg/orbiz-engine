@@ -26,7 +26,7 @@ function worldCommit(id,position,angles,scale){
 }
 function ensureWorld(){
  if(!nativeWorld()||worldError)return null;
- try{if(!worldView)worldView=new OrbizWorld($('worldCanvas'),{before,savePose:(eye,look)=>{if(nativeWorld()&&!runtime.active){Object.assign(p.space,{eye,look});persist()}},commit:worldCommit,select:worldSelect,defaults:shape=>worldObject({shape}),error:msg=>toast(msg,4500)});
+ try{if(!worldView)worldView=new OrbizWorld($('worldCanvas'),{before,round:()=>runtime.variables?.get('Раунд'),clock:()=>runtime.timerSeconds(),savePose:(eye,look)=>{if(nativeWorld()&&!runtime.active){Object.assign(p.space,{eye,look});persist()}},commit:worldCommit,select:worldSelect,defaults:shape=>worldObject({shape}),error:msg=>toast(msg,4500)});
  if(lastWorldProject!==p.id||lastWorldScene!==runtime.sceneKey||(!runtime.active&&worldView.playing)){
  worldView.reset(p.space);lastWorldProject=p.id;lastWorldScene=runtime.sceneKey}
  if(runtime.active&&!worldView.playing){worldView.sync(runtime.actors,p.customAssets);worldView.start()}return worldView;
