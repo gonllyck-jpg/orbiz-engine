@@ -69,6 +69,17 @@ async function importFromLibrary(){
     const response=await fetch(endpoint,{credentials:'omit'});
     const item=await response.json();
     if(!response.ok)throw Error(item.error||'Ассет недоступен');
+    if(item.kind==='project'){
+      endpoint.searchParams.set('file','1');
+      const projectResponse=await fetch(endpoint,{credentials:'omit'});
+      if(!projectResponse.ok)throw Error('Не удалось загрузить проект из библиотеки');
+      const data=await projectResponse.json();
+      if(p!==target)throw Error('Активный проект изменился. Откройте ссылку ещё раз');
+      openProject(validated(data));
+      removeImportParameter();
+      toast('Проект открыт отдельной копией');
+      return;
+    }
     const kind={sprite:'characters',background:'backgrounds',prop:'props'}[item.kind];
     if(!kind)throw Error('Этот формат нельзя добавить в редактор');
     const builtin=assets(kind).some(asset=>asset.id===item.artId);
