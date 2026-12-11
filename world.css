@@ -16,9 +16,9 @@
 
 :root[data-player] body.world-mode .scene-column{display:block}
 .world-mode[data-world-tab=scene] .workarea{height:auto}
-.world-modes[hidden],#worldOutline[hidden]{display:none}
+.world-modes[hidden],#worldOutline[hidden],#worldWide[hidden]{display:none}
 .world-modes{
- display:flex;gap:3px;width:max-content;margin:0 0 10px;padding:4px;
+ display:inline-flex;vertical-align:middle;gap:3px;width:max-content;margin:0 0 10px;padding:4px;
  border:1px solid var(--line);border-radius:11px;background:var(--surface);
 }
 .world-modes button{
@@ -113,3 +113,10 @@
 .world-mode[data-world-tab=blocks] .script-panel .panel-head{min-width:0}
 .world-mode[data-world-tab=blocks] .script-panel .sprite-chip{min-width:0;max-width:62%}
 .world-mode[data-world-tab=blocks] #scriptOwner{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+#worldWide{vertical-align:middle;margin:0 0 10px 6px;min-height:36px}
+#worldWide[aria-pressed=true]{background:var(--accent-pane)}
+.world-mode.world-wide[data-world-tab=scene] .scene-column{grid-template-columns:minmax(0,1fr)}
+.world-mode.world-wide[data-world-tab=scene] .sprites-panel{display:none}
+.world-mode.world-wide[data-world-tab=scene] .stage-viewport .stage-wrap:not(:fullscreen){width:100%}
+:root[data-player] #worldWide{display:none}

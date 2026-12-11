@@ -32,7 +32,7 @@ function ensureWorld(){
  }catch(e){worldError=true;toast('Ошибка 3D: '+e.message,6000);writeLog(e.message,'error');return null}
 }
 function selectWorldMode(mode){
- document.body.dataset.worldTab=mode;
+ document.body.dataset.worldTab=mode;$('worldWide').hidden=mode!=='scene';
  for(const [id,value] of [['worldSceneTab','scene'],['worldBlocksTab','blocks']])$(id).setAttribute('aria-pressed',String(mode===value));
 }
 function shapeMenu(){
@@ -56,8 +56,9 @@ function worldProperties(){
 function worldTools(){
  const enabled=nativeWorld();document.body.classList.toggle('world-mode',enabled);if(!enabled&&Object.hasOwn(worldCategories,category))category='motion';$('worldBar').hidden=!enabled;$('worldCanvas').hidden=!enabled;
  $('worldModes').hidden=$('worldOutline').hidden=!enabled;$('objectsLabel').textContent=enabled?'Объекты':'Спрайты';
- $('stage').hidden=enabled;if(!enabled){$('addSprite').title='Добавить объект';$('addSprite').onclick=openSpriteMenu;if(worldView&&lastWorldProject){worldView.reset(worldSettings());lastWorldProject=''}return}
+ $('stage').hidden=enabled;if(!enabled){$('worldWide').hidden=true;$('addSprite').title='Добавить объект';$('addSprite').onclick=openSpriteMenu;if(worldView&&lastWorldProject){worldView.reset(worldSettings());lastWorldProject=''}return}
  if(!document.body.dataset.worldTab)selectWorldMode('scene');
+ $('worldWide').hidden=document.body.dataset.worldTab!=='scene';
  $('worldProjection').value=p.space.projection;
  $('properties').onclick=worldProperties;
  $('addSprite').title='Добавить 3D-объект';$('addSprite').onclick=shapeMenu;
@@ -91,6 +92,7 @@ function wireWorld(){
  $('gfxSettings').onclick=graphicsDialog;$('worldAdd').onclick=shapeMenu;$('worldProps').onclick=worldProperties;
  $('worldSceneTab').onclick=()=>selectWorldMode('scene');$('worldBlocksTab').onclick=()=>selectWorldMode('blocks');
  $('worldSearch').oninput=renderWorldOutline;
+ $('worldWide').onclick=()=>{const wide=document.body.classList.toggle('world-wide');$('worldWide').setAttribute('aria-pressed',String(wide))};
  $('importModel').onclick=()=>$('modelFiles').click();
  $('modelFiles').onchange=async e=>{const files=[...e.target.files],file=files.find(f=>/\.gl(?:b|tf)$/i.test(f.name));e.target.value='';if(!file)return;
  const target=p,scene=p.sceneKey;try{const asset=await readModel(await OrbizWorld.importFile(file,files),file.name.replace(/\.[^.]+$/,''));if(p!==target||p.sceneKey!==scene)return;if(!installImages([asset],'characters'))throw Error('В проекте недостаточно места')}catch(err){toast(err.message,4500)}};
