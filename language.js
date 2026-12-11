@@ -239,7 +239,9 @@ function targetActor(runtime,sprite,name){
   return runtime.actors.find(actor=>actor.id===name||actor.name.toLowerCase()===String(name).toLowerCase());
 }
 function touchingActor(a,b){
-  return b&&b!==a&&a.visible&&b.visible&&Math.abs(a.x-b.x)<(a.size+b.size)*.16&&Math.abs((a.y+a.size*.35)-(b.y+b.size*.35))<(a.size+b.size)*.35;
+  if(!b||b===a||!a.visible||!b.visible)return false;
+  const sizeA=stageSize(a),sizeB=stageSize(b),span=sizeA+sizeB;
+  return Math.abs(a.x-b.x)<span*.16&&Math.abs((a.y+sizeA*.35)-(b.y+sizeB*.35))<span*.35;
 }
 
 async function evaluateExpression(expr,runtime,actor,frame,signal){
@@ -380,3 +382,4 @@ async function evaluateExpression(expr,runtime,actor,frame,signal){
 class ProcedureResult extends Error{
   constructor(value){super();this.value=value}
 }
+

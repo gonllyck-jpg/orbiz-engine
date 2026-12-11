@@ -297,6 +297,14 @@ class Runtime {
         a[key]=((degrees+180)%360+360)%360-180;
         break;
       }
+      case 'modelMove':case 'modelPosition':{
+        if(!this.models.has(a.asset)||!Object.hasOwn(axisOptions,p.axis))break;
+        const key=p.axis==='z'?'modelDepth':p.axis;
+        const value=Number(p.n)+(block.type==='modelMove'?a[key]??0:0);
+        if(key==='modelDepth')a.modelDepth=limit(value,-MODEL_DEPTH_LIMIT,MODEL_DEPTH_LIMIT);
+        else move(key==='x'?value:a.x,key==='y'?value:a.y);
+        break;
+      }
       case 'dx':move(a.x+p.n,a.y);break;
       case 'dy':move(a.x,a.y+p.n);break;
       case 'setX':move(p.x,a.y);break;

@@ -49,7 +49,7 @@ function renderStageState(){if(!runtime.background)return;
   $('pauseRun').innerHTML=icon(runtime.paused?'play':'pause');
   $('run').classList.toggle('run-active',runtime.active);$('run').setAttribute('aria-pressed',String(runtime.active));
  }
- const speech=runtime.actors.filter(a=>a.visible&&a.speech).map(a=>'<span class="speech" style="left:'+limit((240+a.x)/4.8,14,86)+'%;top:'+limit((135-a.y-76*a.size/100)/2.7,18,93)+'%">'+esc(a.speech)+'</span>').join('');
+ const speech=runtime.actors.filter(a=>a.visible&&a.speech).map(a=>'<span class="speech" style="left:'+limit((240+a.x)/4.8,14,86)+'%;top:'+limit((135-a.y-76*stageSize(a)/100)/2.7,18,93)+'%">'+esc(a.speech)+'</span>').join('');
  const watched=[...runtime.watch.values()].map(({name,actorId})=>{
   const sprite=actorId&&runtime.actors.find(s=>s.id===actorId);
   const value=sprite?sprite.locals.get(name):runtime.variables?.get(name);
@@ -62,7 +62,7 @@ function renderStageState(){if(!runtime.background)return;
 }
 let lastTick=0;
 function drawActor(ctx,a){
- const h=76*a.size/100,x=240+a.x,y=135-a.y;
+ const h=76*stageSize(a)/100,x=240+a.x,y=135-a.y;
  ctx.save();ctx.globalAlpha=(a.opacity??100)/100;ctx.translate(x,y-h/2);ctx.rotate(spriteRotation(a));
  const facing=a.rotation==='fixed'?1:a.rotation==='flip'&&!a.drive?(Math.cos(a.angle*Math.PI/180)<0?-1:1):a.facing;
  const model=modelFrame(a.asset,a.modelYaw??0,a.modelPitch??0,a.modelRoll??0);

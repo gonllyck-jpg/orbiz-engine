@@ -190,7 +190,7 @@ function createStageSensors(){
       if(!sprite.visible||!/^#[0-9a-f]{6}$/i.test(color))return false;
       background??=context();mask??=context();
       const target=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
-      const h=76*sprite.size/100,x=240+sprite.x,y=135-sprite.y-h/2,r=h*1.15;
+      const h=76*stageSize(sprite)/100,x=240+sprite.x,y=135-sprite.y-h/2,r=h*1.15;
       const left=limit(Math.floor(x-r),0,479),top=limit(Math.floor(y-r),0,269);
       const width=limit(Math.ceil(x+r)-left,1,480-left),height=limit(Math.ceil(y+r)-top,1,270-top);
       mask.clearRect(left,top,width,height);drawActor(mask,sprite);drawScene(background,sprite);
@@ -270,3 +270,4 @@ function wireRuntimeTools(){
   window.addEventListener('pointerup',()=>{runtime.mouse.down=false});
   window.addEventListener('blur',()=>{runtime.mouse.down=false});
 }
+

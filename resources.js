@@ -119,6 +119,11 @@ async function importFromLibrary(){
 
 const modelViews=new WeakMap();
 function modelAsset(id){return p.customAssets.find(asset=>asset.id===id&&asset.glb)}
+function stageSize(actor){
+  if(!actor.modelDepth||!modelAsset(actor.asset))return actor.size;
+  const distance=2*MODEL_DEPTH_LIMIT;
+  return actor.size*distance/(distance-actor.modelDepth);
+}
 async function readModel(blob,name){
   if(blob.type!=='model/gltf-binary'||blob.size>MODEL_LIMIT)throw Error('Нужна модель GLB размером до 15 МБ');
   const bytes=await blob.arrayBuffer();
@@ -195,7 +200,7 @@ function repaintThumbnail(canvas,id,kind){
 function stageActor(pt){
   return runtime.actors.slice().reverse().find(a=>{
     if(!a.visible)return false;
-    const height=76*a.size/100,image=customImage(a.asset);
+    const height=76*stageSize(a)/100,image=customImage(a.asset);
     const {w,h}=image?.naturalWidth?spriteDimensions(image,height):{w:height*.71,h:height};
     const x=pt.x-a.x,y=a.y+height/2-pt.y,r=-spriteRotation(a);
     const localX=x*Math.cos(r)-y*Math.sin(r),localY=x*Math.sin(r)+y*Math.cos(r);
