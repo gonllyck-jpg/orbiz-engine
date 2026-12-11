@@ -361,7 +361,7 @@ function download(){const url=URL.createObjectURL(new Blob([JSON.stringify(p,nul
 $('fileInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{if(file.size>32e6)throw Error('Файл слишком большой');const next=validated(JSON.parse(await file.text()));openProject(trimProjectMedia(next));toast('Проект открыт')}catch(error){toast(file.name+' · '+error.message,5000)}};
 $('projectMenu').onclick=()=>menu('Проект',[['folder','Мои проекты',projects],['layers','Выбрать пример',templatesDialog],['monitor','Сцены проекта',sceneDialog],...(p.mode==='3d'&&!p.space?[['monitor','Открыть в трёхмерном пространстве',()=>{before();p.space=worldSettings();changed()}]]:[]),['plus','Новый проект',chooseProjectMode],['pencil','Переименовать',rename],['sliders','Очистить неиспользуемое',cleanProjectMedia],['download','Скачать проект',download],['download','Скачать игру HTML',exportPlayer],['upload','Открыть из файла',()=>$('fileInput').click()]]);
 $('rename').onclick=rename;$('closeDialog').onclick=()=>$('dialog').close();$('dialog').onclick=e=>{if(e.target===$('dialog')){const r=$('dialog').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('dialog').close()}};
-$('addSprite').onclick=pickSprite;$('run').onclick=()=>{runtime.start(p);$(nativeWorld()?'worldCanvas':'stage').focus({preventScroll:true})};$('stop').onclick=()=>runtime.reset(p);
+$('addSprite').onclick=pickSprite;$('run').onclick=()=>{runtime.start(p);const stage=$(nativeWorld()?'worldCanvas':'stage');stage.focus({preventScroll:true});if(nativeWorld()&&p.sprites.some(a=>a.world?.pursuit))worldView?.capturePointer()};$('stop').onclick=()=>runtime.reset(p);
 document.querySelectorAll('[data-stage-action]').forEach(button=>button.onclick=()=>$(button.dataset.stageAction).click());
 $('cleanPlay').onclick=()=>openCleanGame();$('exitCleanPlay').onclick=()=>document.fullscreenElement&&document.exitFullscreen();
 async function openCleanGame(){const wrap=$('stageWrap');try{wrap.classList.add('clean-game');await wrap.requestFullscreen();if(!runtime.active)$('run').click()}catch{wrap.classList.remove('clean-game');toast('Полный экран недоступен в этом окне')}}
@@ -386,7 +386,7 @@ document.addEventListener('keydown',e=>{if($('dialog').open||e.target.matches('i
 });
 document.addEventListener('keyup',e=>runtime.keys.delete(keyName(e)));
 function clearGameInput(){runtime.keys.clear();runtime.mouse.down=false;worldView?.keys.clear()}
-window.addEventListener('blur',clearGameInput);document.addEventListener('visibilitychange',clearGameInput);document.addEventListener('fullscreenchange',clearGameInput);document.addEventListener('pointerlockchange',clearGameInput);
+window.addEventListener('blur',clearGameInput);document.addEventListener('visibilitychange',clearGameInput);document.addEventListener('fullscreenchange',clearGameInput);document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement)clearGameInput()});
 document.addEventListener('focusin',e=>{if(e.target.matches('input,textarea,select')||e.target.closest('dialog'))clearGameInput()});
 new MutationObserver(clearGameInput).observe($('dialog'),{attributes:true,attributeFilter:['open']});
 function coords(e){const r=$('stage').getBoundingClientRect();return {x:(e.clientX-r.left)*480/r.width-240,y:135-(e.clientY-r.top)*270/r.height}}

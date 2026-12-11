@@ -55,18 +55,25 @@ class WorldStage{
  bind(){
  const c=this.canvas;
  c.addEventListener('pointerdown',e=>{c.focus({preventScroll:true});this.pointer=[e.clientX,e.clientY];this.wasHandle=!!this.gizmo.axis;
- if(this.playing&&this.mode!=='free'&&e.button===0)c.requestPointerLock?.()?.catch(()=>{})});
+ if(this.playing&&this.mode!=='free'&&e.button===0)this.capturePointer()});
  c.addEventListener('pointerup',e=>{if(this.wasHandle||!this.pointer||Math.hypot(e.clientX-this.pointer[0],e.clientY-this.pointer[1])>4)return;
  const rect=c.getBoundingClientRect();this.ray.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2),this.camera);
  const hit=this.ray.intersectObjects([...this.nodes.values()].map(n=>n.root),true)[0];let o=hit?.object;
  while(o&&!o.userData.actor)o=o.parent;if(o)this.ui.select(o.userData.actor,this.playing);else if(this.playing)this.ui.select(null,true)});
- document.addEventListener('mousemove',e=>{if(document.pointerLockElement!==c)return;
- this.yaw-=e.movementX*.003*this.sensitivity;this.pitch=T.MathUtils.clamp(this.pitch+e.movementY*.003*this.sensitivity,-1.2,1.35)});
+ document.addEventListener('mousemove',e=>{if(document.pointerLockElement===c)this.lookWithMouse(e)});
+ c.addEventListener('pointermove',e=>{if(this.playing&&this.mode!=='free'&&document.pointerLockElement!==c&&e.buttons===1&&e.pointerType==='mouse')this.lookWithMouse(e)});
  c.addEventListener('wheel',e=>{if(this.playing&&this.mode==='third'){this.distance=T.MathUtils.clamp(this.distance+Math.sign(e.deltaY),1,60);e.preventDefault()}},{passive:false});
  for(const type of ['keydown','keyup'])document.addEventListener(type,e=>{if(type==='keyup'){this.keys.delete(e.code);return}
  if(e.target.matches('input,select,textarea')||e.target.closest('dialog')||document.querySelector('dialog[open]')||e.repeat&&!this.keys.has(e.code))return;
  this.keys.add(e.code)});
  window.addEventListener('blur',()=>this.keys.clear());
+ }
+ capturePointer(){
+  if(document.pointerLockElement===this.canvas||!this.canvas.requestPointerLock)return;
+  try{this.canvas.requestPointerLock()?.catch(()=>{})}catch{}
+ }
+ lookWithMouse(e){
+  this.yaw-=e.movementX*.003*this.sensitivity;this.pitch=T.MathUtils.clamp(this.pitch+e.movementY*.003*this.sensitivity,-1.2,1.35);
  }
  commit(){const o=this.gizmo.object;if(!o)return;
  const n=this.nodes.get(o.userData.actor);if(!n)return;
