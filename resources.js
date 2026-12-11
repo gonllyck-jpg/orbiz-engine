@@ -58,8 +58,47 @@ async function bootStudio(){
 async function importFromLibrary(){
   const url=new URL(location.href),id=url.searchParams.get('library');
   if(!id||!/^https?:$/.test(url.protocol))return;
-  url.searchParams.delete('library');window.history.replaceState(null,'',url);
-  toast('Скачайте файл в Orbiz Library и откройте его в редакторе.');
+  const target=p;
+  const removeImportParameter=()=>{
+    url.searchParams.delete('library');
+    window.history.replaceState(null,'',url);
+  };
+  if(!/^[a-z0-9-]{1,60}$/.test(id)){removeImportParameter();toast('Неверная ссылка на ассет');return}
+  const endpoint=new URL('/api/engine-asset/'+id,'https://orbiz-library.knobbyosprey256.chatgpt.site');
+  try{
+    const response=await fetch(endpoint,{credentials:'omit'});
+    const item=await response.json();
+    if(!response.ok)throw Error(item.error||'Ассет недоступен');
+    const kind={sprite:'characters',background:'backgrounds',prop:'props'}[item.kind];
+    if(!kind)throw Error('Этот формат нельзя добавить в редактор');
+    const builtin=assets(kind).some(asset=>asset.id===item.artId);
+    let imported;
+    if(!builtin){
+      endpoint.searchParams.set('image','1');
+      const fileResponse=await fetch(endpoint,{credentials:'omit'});
+      if(!fileResponse.ok)throw Error('Изображение недоступно');
+      const blob=await fileResponse.blob();
+      if(!['image/png','image/jpeg','image/webp'].includes(blob.type))throw Error('Неподдерживаемый тип изображения');
+      imported=await readAsset(new File([blob],'asset.png',{type:blob.type}),kind);
+      imported.name=String(item.title||'Изображение').slice(0,60);
+    }
+    if(p!==target)throw Error('Проект изменился во время загрузки. Откройте ссылку ещё раз');
+    if(kind!=='backgrounds'&&p.sprites.length>=100)throw Error('На сцене уже 100 спрайтов');
+    if(imported){
+      if(!installImages([imported],kind))throw Error('В проекте больше нет места для изображений');
+    }else{
+      before();
+      if(kind==='backgrounds')p.background=item.artId;
+      else {
+        const actor=sprite(item.artId,-35,-65,p.customAssets);
+        p.sprites.push(actor);selected=actor.id;activeStack=null;
+      }
+      libraryTab=kind;
+      changed();
+    }
+    removeImportParameter();
+    toast((kind==='backgrounds'?'Выбран фон «':'Добавлен спрайт «')+item.title+'»');
+  }catch(error){toast(error.message||'Не удалось импортировать. Обновите страницу для повтора')}
 }
 
 function customImage(id,ready){
@@ -297,3 +336,5 @@ function wirePanels(){
     };
   }
 }
+
+
