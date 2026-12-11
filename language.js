@@ -347,7 +347,7 @@ async function evaluateExpression(expr,runtime,actor,frame,signal){
     case 'mouseY':return runtime.mouse.y;
     case 'mouseDown':return runtime.mouse.down;
     case 'keyDown':return runtime.keys.has(t()==='Space'?' ':t());
-    case 'timer':return (performance.now()-runtime.timerStarted)/1000;
+    case 'timer':return runtime.timerSeconds();
     case 'answer':return runtime.answer;
     case 'payload':return frame.payload??'';
     case 'atEdge':return Math.abs(actor.x)>=220||actor.y<=-125||actor.y>=115;

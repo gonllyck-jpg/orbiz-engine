@@ -25,6 +25,7 @@
     '<path d="M0 136q90-35 172-19t238-6v25z" fill="#cfdfeb"/>'+cottage(94,124,.8,'#ce8155')+cottage(209,126,1.18,'#b86943')+cottage(278,126,.75,'#d59462')+
     candy(40,127,-13)+candy(346,126,15)+pine(396,137,.78)+'<path d="M0 136q58-18 126-6t123-1 161-3v10z" fill="#f3f8fc"/>');
   const style = document.createElement('style');
+  style.setAttribute('data-orbiz-winter','');
   style.textContent = `
     :root{--ice-pane:rgba(255,255,255,.82);--ice-rim:#ffffff;--ice-shadow:#25405a24;--ice-glow:#ffffffc4}
     :root:is([data-appearance="glass"],[data-theme="dark"]){--ice-pane:rgba(18,19,23,.84);--ice-rim:#ffffff32;--ice-shadow:#0007;--ice-glow:#ffffff14}
@@ -111,3 +112,4 @@
     try { localStorage.setItem(key, enabled ? 'on' : 'off'); } catch {}
   };
 })();
+

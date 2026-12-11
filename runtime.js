@@ -42,7 +42,7 @@ class Runtime {
         if(name&&!this.procedures.has(name))this.procedures.set(name,list);
       }
     }
-    this.timerStarted=performance.now();
+    this.resetTimer();
     this.answer='';
     this.hooks.reset?.();
     this.update();
@@ -68,6 +68,7 @@ class Runtime {
   }
   activate(paused=false,watch=true){
     this.active=true;this.paused=paused;
+    if(paused)this.timerPausedAt=performance.now();
     if(watch)for(const sprite of this.actors)this.watchConditions(sprite);
     try{
       this.audio??=new AudioContext();
@@ -149,10 +150,22 @@ class Runtime {
     return 0;
   }
   setPaused(next){
+    if(next===this.paused)return;
+    const now=performance.now();
+    if(next)this.timerPausedAt=now;
+    else if(this.timerPausedAt!==null){
+      this.timerStarted+=now-this.timerPausedAt;
+      this.timerPausedAt=null;
+    }
     this.paused=next;
     if(!next)for(const release of this.stepWaiters)release();
     this.update();
   }
+  resetTimer(){
+    this.timerStarted=performance.now();
+    this.timerPausedAt=this.paused?this.timerStarted:null;
+  }
+  timerSeconds(){return ((this.timerPausedAt??performance.now())-this.timerStarted)/1000}
   step(){this.stepWaiters.values().next().value?.()}
   gate(signal){
     if(signal.aborted)return Promise.reject(new DOMException('','AbortError'));
@@ -410,7 +423,7 @@ class Runtime {
       case 'held':if(this.keys.has(p.key))await run(block.body);break;
       case 'touch':if(this.actors.some(o=>touchingActor(a,o)))await run(block.body);break;
       case 'waitKey':while(!this.keys.has(p.key))await pause(16);break;
-      case 'resetTimer':this.timerStarted=performance.now();break;
+      case 'resetTimer':this.resetTimer();break;
       case 'ask':this.answer=await this.hooks.ask?.(valueText(p.question),signal)??'';break;
       case 'watchValue':case 'unwatchValue':{
         const local=a.locals.has(p.name),key=local?a.id+'\0'+p.name:p.name;

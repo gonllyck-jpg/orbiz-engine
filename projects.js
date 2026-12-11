@@ -98,14 +98,14 @@ async function exportPlayer(){
   };
   try{
     const copy=document.documentElement.cloneNode(true);
-    copy.dataset.player='true';copy.querySelector('title').textContent=source.title===ORBIZ?ORBIZ:source.title+' · '+ORBIZ;
+    copy.dataset.player='true';copy.classList.remove('orbiz-winter');copy.querySelector('title').textContent=source.title===ORBIZ?ORBIZ:source.title+' · '+ORBIZ;
     copy.querySelector('body').setAttribute('inert','');
     for(const id of ['scripts','selectionbar','categories','palette','spriteStrip','inspector','libraryTabs','libraryCards','watchers','speechLayer','dialogBody','contextMenu','tour','toast']){
       copy.querySelector('#'+id).replaceChildren();
     }
     copy.querySelector('#dialog').removeAttribute('open');
     copy.querySelector('#contextMenu').hidden=true;
-    for(const node of copy.querySelectorAll('.marquee,.drag-preview,.palette-drop,#variableNames,script,link[rel=stylesheet],style[data-orbiz-style]'))node.remove();
+    for(const node of copy.querySelectorAll('.marquee,.drag-preview,.palette-drop,#variableNames,.orbiz-sky,.orbiz-lights,.orbiz-woods,.orbiz-guests,#orbiz-winter-toggle,style[data-orbiz-winter],script,link[rel=stylesheet],style[data-orbiz-style]'))node.remove();
     const scripts=[...document.querySelectorAll('script[data-orbiz]')];
     const styles=[...document.querySelectorAll('[data-orbiz-style]')];
     const [js,css]=await Promise.all([Promise.all(scripts.map(node=>inline(node,'src'))),Promise.all(styles.map(node=>inline(node,'href')))]);
@@ -120,3 +120,4 @@ async function exportPlayer(){
     toast('Игра сохранена в HTML');
   }catch(error){toast(error.message||'Не удалось сохранить игру',4500)}
 }
+
