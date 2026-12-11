@@ -1,5 +1,8 @@
 'use strict';
 
+const smoothStep=t=>t*t*(3-2*t);
+const wrapDegrees=angle=>((angle+180)%360+360)%360-180;
+
 class Runtime {
   constructor(update,onBlock,hooks={}){
     this.update=update;
@@ -310,10 +313,9 @@ class Runtime {
         const start=a[key]??0;
         const degrees=Number(p.n)+(block.type==='modelOrient'?0:start);
         if(block.type==='modelSpin')await this.animate(p.sec,signal,stepping,t=>{
-          const eased=t*t*(3-2*t);
-          a[key]=start+(degrees-start)*eased;
+          a[key]=start+(degrees-start)*smoothStep(t);
         });
-        a[key]=((degrees+180)%360+360)%360-180;
+        a[key]=wrapDegrees(degrees);
         break;
       }
       case 'modelMove':case 'modelPosition':case 'modelGlide':{
@@ -326,8 +328,22 @@ class Runtime {
           if(key==='modelDepth')a.modelDepth=value;
           else move(key==='x'?value:a.x,key==='y'?value:a.y);
         };
-        if(block.type==='modelGlide')await this.animate(p.sec,signal,stepping,t=>place(start+(target-start)*t*t*(3-2*t)));
+        if(block.type==='modelGlide')await this.animate(p.sec,signal,stepping,t=>place(start+(target-start)*smoothStep(t)));
         else place(target);
+        break;
+      }
+      case 'modelTransform':{
+        if(!this.models.has(a.asset))break;
+        const {x,y}=a,z=a.modelDepth??0;
+        const dx=limit(x+p.x,-240,240)-x,dy=limit(y+p.y,-135,135)-y;
+        const dz=limit(z+p.z,-MODEL_DEPTH_LIMIT,MODEL_DEPTH_LIMIT)-z;
+        const rotations=Object.entries(modelAxes).map(([axis,key])=>({key,start:a[key]??0,delta:p['r'+axis]})).filter(axis=>axis.delta!==0);
+        await this.animate(p.sec,signal,stepping,t=>{
+          const progress=smoothStep(t);
+          if(dx||dy)move(dx?x+dx*progress:a.x,dy?y+dy*progress:a.y);
+          if(dz)a.modelDepth=z+dz*progress;
+          for(const {key,start,delta} of rotations)a[key]=t===1?wrapDegrees(start+delta):start+delta*progress;
+        });
         break;
       }
       case 'dx':move(a.x+p.n,a.y);break;
