@@ -303,14 +303,13 @@ function installImages(images,kind,costumeFor){
   }
   changed();return added.length;
 }
+function openSpriteMenu(){menu('Добавить спрайт',[
+ ['library','Выбрать в библиотеке',pickSprite],['upload','Загрузить с компьютера',()=>importFor('characters')],['pencil','Нарисовать спрайт',()=>paintAsset('characters')]
+])}
 function wireResources(){
   $('uploadAsset').onclick=()=>libraryTab==='sounds'?$('soundInput').click():importFor(libraryTab);
   $('drawAsset').onclick=()=>{if(libraryTab!=='sounds')paintAsset(libraryTab)};
-  $('addSprite').onclick=()=>menu('Добавить спрайт',[
-    ['library','Выбрать в библиотеке',pickSprite],
-    ['upload','Загрузить с компьютера',()=>importFor('characters')],
-    ['pencil','Нарисовать спрайт',()=>paintAsset('characters')]
-  ]);
+  $('addSprite').onclick=openSpriteMenu;
   $('assetInput').onchange=async e=>{
     const files=[...e.target.files],kind=uploadKind,target=p.id,scene=p.sceneKey;
     e.target.value='';

@@ -16,3 +16,100 @@
 
 :root[data-player] body.world-mode .scene-column{display:block}
 .world-mode[data-world-tab=scene] .workarea{height:auto}
+.world-modes[hidden],#worldOutline[hidden]{display:none}
+.world-modes{
+ display:flex;gap:3px;width:max-content;margin:0 0 10px;padding:4px;
+ border:1px solid var(--line);border-radius:11px;background:var(--surface);
+}
+.world-modes button{
+ display:flex;align-items:center;gap:7px;min-height:36px;padding:0 14px;
+ border:1px solid transparent;border-radius:7px;color:var(--muted);background:transparent;
+}
+.world-modes button[aria-pressed=true]{color:var(--ink);background:var(--sub);border-color:var(--line)}
+.world-mode .stage-panel,.world-mode .sprites-panel{min-width:0}
+.world-mode .stage-viewport{padding:0}
+.world-mode .stage-info>span:first-child{display:none}
+.world-mode .stage-info{justify-content:flex-start;gap:12px;padding-inline:12px}
+.world-mode .stage-info [data-scale]{margin-inline-start:auto}
+.world-mode #worldBar{padding:8px 12px;gap:6px;border-bottom:1px solid var(--line)}
+.world-mode #worldBar :is(button,select){min-height:32px;max-width:100%}
+.world-mode .sprites-panel>.panel-head [data-scale=sprites],.world-mode #properties{display:none}
+#worldOutline{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+.world-search{
+ display:flex;align-items:center;gap:7px;min-width:0;margin:9px 10px 4px;padding-inline:8px;
+ border:1px solid var(--line);border-radius:7px;background:var(--sub);color:var(--muted);
+}
+.world-search input{width:100%;min-width:0;min-height:34px;border:0;background:transparent;color:var(--ink);font:inherit}
+.world-search:focus-within{outline:2px solid var(--focus);outline-offset:1px}
+.world-search input:focus{outline:none}
+.world-mode #worldTree{padding:4px 8px;gap:2px;max-height:clamp(130px,35dvh,370px);min-height:74px}
+#worldTree p{margin:8px;color:var(--muted);font-size:13px}
+.world-object{
+ display:flex;align-items:center;gap:7px;min-height:34px;padding:5px 8px;
+ padding-inline-start:calc(8px + var(--depth,0)*10px);border:1px solid transparent;
+ border-radius:6px;color:var(--ink);background:transparent;overflow-wrap:anywhere;line-height:1.2;
+}
+.world-object .i{flex:0 0 15px;color:var(--muted)}
+.world-object span{margin-inline-start:auto;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+#worldTree .world-object[aria-pressed=true]{background:var(--accent-pane);border-color:var(--line)}
+.world-selection{display:grid;gap:7px;padding:10px 11px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.world-selection strong{font-size:13px}
+#worldPosition{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0}
+#worldPosition:empty{display:none}
+#worldPosition div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;padding:4px 6px;border-radius:5px;background:var(--sub);font-size:11px}
+#worldPosition dt{color:var(--muted)}
+#worldPosition dd{margin:0;font-variant-numeric:tabular-nums}
+#worldProps{justify-self:start;min-height:33px}
+.world-mode .palette-panel #categories{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;
+ max-height:172px;overflow:auto;overscroll-behavior:contain;padding:7px 8px;
+}
+.world-mode #categories .cat-button{min-width:0;min-height:31px;white-space:normal;line-height:1.15;text-align:start}
+.world-mode .palette-body{min-height:0;overscroll-behavior:contain}
+.world-mode .palette-body h3{font-size:13px}
+.world-mode .world-modes button:hover,.world-mode .world-object:hover,.world-mode #worldBar button:hover{
+ background:var(--sub);border-color:var(--line);
+}
+.world-mode :is(.world-modes button,.world-object,#worldBar button):active{transform:translateY(1px)}
+.world-mode :is(.world-modes button,.world-object,#worldBar button):focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.world-mode[data-world-tab=scene] :is(.palette-panel,.script-panel,.resize-divider){display:none}
+.world-mode[data-world-tab=scene] .workarea{display:block;height:auto}
+.world-mode[data-world-tab=scene] .scene-column{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,18%);gap:10px;overflow:visible;align-items:start;
+}
+.world-mode[data-world-tab=scene] .stage-viewport .stage-wrap:not(:fullscreen){width:min(100%,calc(max(360px,100dvh - 222px) * 16 / 9))}
+.world-mode[data-world-tab=blocks] .workarea{min-height:510px}
+.world-mode[data-world-tab=blocks] #worldTree{max-height:155px}
+@media(max-width:780px){
+ .world-mode[data-world-tab=scene] .scene-column{grid-template-columns:minmax(0,1fr)}
+ .world-mode[data-world-tab=blocks] .workarea{grid-template-areas:"scripts palette" "scene scene";grid-template-columns:minmax(0,1fr) minmax(170px,34%)}
+ .world-mode[data-world-tab=blocks] .scene-column{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ .world-mode[data-world-tab=blocks] .palette-panel{max-height:none;min-height:0}
+}
+@media(max-width:530px){
+ .world-mode[data-world-tab=blocks] .workarea{grid-template-areas:"palette" "scripts" "scene";grid-template-columns:minmax(0,1fr)}
+ .world-mode[data-world-tab=blocks] .scene-column{grid-template-columns:minmax(0,1fr)}
+ .world-mode .palette-body{max-height:220px}
+ .world-modes button,.world-mode #worldBar :is(button,select),.world-object,#worldProps{min-height:44px}
+}
+[data-player] #worldModes{display:none}
+:root[data-player] body.world-mode .stage-viewport .stage-wrap:not(:fullscreen){width:100%}
+@media(max-width:850px){
+ .topbar{gap:7px}
+ .top-end{gap:5px}
+ .appearance-trigger span{display:none}
+ .appearance-trigger{width:32px;padding:0}
+}
+@media(max-width:530px){
+ .topbar{height:auto;min-height:54px;flex-wrap:wrap;padding-block:6px;row-gap:2px}
+ .topbar>.top-divider{display:none}
+ .topbar nav{order:2;width:100%;margin:0;justify-content:space-between}
+ .topbar .top-end{margin-inline-start:auto}
+ .topbar nav .nav-link{padding-inline:6px;min-height:38px}
+ .stage-info{flex-wrap:wrap;row-gap:4px;padding-block:4px}
+ .stage-info>span:first-child{min-width:0}
+}
+.world-object{justify-content:flex-start}
+.world-mode[data-world-tab=blocks] .script-panel .panel-head{min-width:0}
+.world-mode[data-world-tab=blocks] .script-panel .sprite-chip{min-width:0;max-width:62%}
+.world-mode[data-world-tab=blocks] #scriptOwner{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
