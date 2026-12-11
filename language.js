@@ -240,8 +240,8 @@ function targetActor(runtime,sprite,name){
 }
 function touchingActor(a,b){
   if(!b||b===a||!a.visible||!b.visible)return false;
-  const sizeA=stageSize(a),sizeB=stageSize(b),span=sizeA+sizeB;
-  return Math.abs(a.x-b.x)<span*.16&&Math.abs((a.y+sizeA*.35)-(b.y+sizeB*.35))<span*.35;
+  const sizeA=stageSize(a),sizeB=stageSize(b),span=sizeA+sizeB,pointA=stagePoint(a),pointB=stagePoint(b);
+  return Math.abs(pointA.x-pointB.x)<span*.16&&Math.abs((pointA.y+sizeA*.35)-(pointB.y+sizeB*.35))<span*.35;
 }
 
 async function evaluateExpression(expr,runtime,actor,frame,signal){

@@ -209,7 +209,7 @@
       scenes[id](renderer(surface.getContext("2d")),random(528));
       landscapes.set(id,surface);
     }
-    ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(landscapes.get(id),0,0,w,h);ctx.restore();
+    ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(landscapes.get(id),0,0,w,h);ctx.restore();
   }
   const palettes={
     mira:["#36283f","#614394","#9567c4","#bb94df","#ffc69e","#d9957c","#ec8752","#ffc16e","#963f40","#4d536e","#66506b"],
@@ -305,8 +305,9 @@
       if(isProp)prop(g,id);else person(g,id,pose,phase);
       frames.set(key,surface);
     }
-    ctx.save();ctx.translate(x,y);ctx.scale(facing<0?-1:1,1);ctx.imageSmoothingEnabled=false;
+    ctx.save();ctx.translate(x,y);ctx.scale(facing<0?-1:1,1);ctx.imageSmoothingEnabled=true;
     ctx.drawImage(frames.get(key),-height*14/36,-height,height*28/36,height);ctx.restore();
   }
   window.PixelArt={backgrounds,characters,props,drawBackground,drawSprite};
 })();
+

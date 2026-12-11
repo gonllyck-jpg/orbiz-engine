@@ -68,7 +68,7 @@ function project(demo=true){
  const s=sprite('mira',-56,-70);
  if(demo)s.scripts=[[block('start'),block('drive')],[block('click'),block('say',{text:'Связь установлена',sec:2})]];
  const sceneKey=uid();
- return {version:1,id:uid(),title:demo?ORBIZ:'Новый проект',sceneKey,sceneTitle:'Сцена 1',sceneOrder:[sceneKey],scenes:[],
+ return {version:1,id:uid(),mode:'2d',assetScope:'all',title:demo?ORBIZ:'Новый проект',sceneKey,sceneTitle:'Сцена 1',sceneOrder:[sceneKey],scenes:[],
   background:'outpost',sprites:[s],variables:[],removedAssets:[],customAssets:[],sounds:[]};
 }
 const MODEL_LIMIT=15e6;
@@ -83,6 +83,7 @@ function validated(data){
  for(const a of Array.isArray(data.customAssets)?data.customAssets.slice(0,100):[]){
   if(!a||!Object.hasOwn(assetKinds,a.kind)||!validId(a.id)||!a.id.startsWith('user-')||ids.has(a.id)||typeof a.src!=='string'||a.src.length>1e6||!/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(a.src))throw Error('Неверный ресурс');
   const asset={id:a.id,kind:a.kind,name:text(a.name,60).trim()||'Изображение',src:a.src};
+  if(typeof a.libraryId==='string'&&/^[a-z0-9-]{1,60}$/.test(a.libraryId))asset.libraryId=a.libraryId;
   if(a.glb!==undefined){
    if(a.kind!=='characters'||typeof a.glb!=='string'||a.glb.length>4*Math.ceil(MODEL_LIMIT/3)||!/^Z2xURg[A-Za-z0-9+/]*={0,2}$/.test(a.glb))throw Error('Неверная 3D-модель');
    asset.glb=a.glb;
@@ -155,7 +156,7 @@ function validated(data){
  const order=new Set([current,...scenes].map(scene=>scene.sceneKey)),sceneOrder=[];
  if(Array.isArray(data.sceneOrder))for(const key of data.sceneOrder.slice(0,20))if(order.delete(key))sceneOrder.push(key);
  sceneOrder.push(...order);
- return {version:1,id:uid(),title:/^orbiz$/i.test(data.title)?ORBIZ:text(data.title,64)||'Мой проект',...current,scenes,sceneOrder,customAssets,sounds,
+ return {version:1,id:uid(),mode:data.mode==='3d'?'3d':'2d',assetScope:data.assetScope==='project'?'project':'all',title:/^orbiz$/i.test(data.title)?ORBIZ:text(data.title,64)||'Мой проект',...current,scenes,sceneOrder,customAssets,sounds,
   removedAssets:Array.isArray(data.removedAssets)?[...new Set(data.removedAssets.filter(id=>Object.keys(assetKinds).some(kind=>assets(kind,customAssets).some(v=>v.id===id))))]:[]};
 }
 

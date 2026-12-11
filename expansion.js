@@ -59,7 +59,7 @@
       const plane=document.createElement('canvas');plane.width=30;plane.height=36;
       const paint=plane.getContext('2d');if(character)robot(paint,character,phase*2,mode);else prop(paint,object);cache.set(key,plane);
     }
-    ctx.save();ctx.translate(x,y);ctx.scale(facing<0?-1:1,1);ctx.imageSmoothingEnabled=false;
+    ctx.save();ctx.translate(x,y);ctx.scale(facing<0?-1:1,1);ctx.imageSmoothingEnabled=true;
     const w=30*height/36;ctx.drawImage(cache.get(key),-w/2,-height,w,height);ctx.restore();
   };
   art.drawBackground=(ctx,id,w,h)=>{
@@ -80,6 +80,7 @@
       if(ix===4){for(const [x,y,l] of [[28,107,32],[86,111,12],[174,118,46],[70,128,26]])rect(c,p[5],x,y,l,1)}
       cache.set(id,canvas);
     }
-    ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(cache.get(id),0,0,w,h);ctx.restore();
+    ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(cache.get(id),0,0,w,h);ctx.restore();
   };
 })();
+

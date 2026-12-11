@@ -140,6 +140,7 @@
   art.drawBackground = function(ctx,id,w,h) {
     if (id !== "outpost") return originalBackground(ctx,id,w,h);
     painting ||= paint();
-    ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(painting,0,0,w,h);ctx.restore();
+    ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(painting,0,0,w,h);ctx.restore();
   };
 })();
+

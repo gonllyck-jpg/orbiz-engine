@@ -82,9 +82,10 @@ async function importFromLibrary(){
     }
     const kind={sprite:'characters',background:'backgrounds',prop:'props',model:'characters'}[item.kind];
     if(!kind)throw Error('Этот формат нельзя добавить в редактор');
-    const builtin=assets(kind).some(asset=>asset.id===item.artId);
+    const builtin=assets(kind).find(asset=>asset.id===item.artId);
+    const local=target.customAssets.find(asset=>asset.libraryId===id&&asset.kind===kind);
     let imported;
-    if(!builtin){
+    if(!builtin&&!local){
       endpoint.searchParams.set('file','1');
       const fileResponse=await fetch(endpoint,{credentials:'omit'});
       if(!fileResponse.ok)throw Error('Изображение недоступно');
@@ -97,6 +98,7 @@ async function importFromLibrary(){
         imported=await readAsset(new File([blob],'asset.png',{type:blob.type}),kind);
         imported.name=title;
       }
+      imported.libraryId=id;
     }
     if(p!==target)throw Error('Проект изменился во время загрузки. Откройте ссылку ещё раз');
     if(kind!=='backgrounds'&&p.sprites.length>=100)throw Error('На сцене уже 100 спрайтов');
@@ -104,14 +106,17 @@ async function importFromLibrary(){
       if(!installImages([imported],kind))throw Error('В проекте больше нет места для изображений');
     }else{
       before();
-      if(kind==='backgrounds')p.background=item.artId;
+      const assetId=(builtin||local).id;
+      p.removedAssets=p.removedAssets.filter(hidden=>hidden!==assetId);
+      if(kind==='backgrounds')p.background=assetId;
       else {
-        const actor=sprite(item.artId,-35,-65,p.customAssets);
+        const actor=sprite(assetId,-35,-65,p.customAssets);
         p.sprites.push(actor);selected=actor.id;activeStack=null;
       }
       libraryTab=kind;
       changed();
     }
+    p.assetScope='project';renderLibrary();persist();
     removeImportParameter();
     toast(item.kind==='model'?'3D-модель добавлена. Потяните её на сцене, чтобы повернуть.':(kind==='backgrounds'?'Выбран фон «':'Добавлен спрайт «')+item.title+'»',3000);
   }catch(error){toast(error.message||'Не удалось импортировать. Обновите страницу для повтора')}
@@ -119,10 +124,21 @@ async function importFromLibrary(){
 
 const modelViews=new WeakMap();
 function modelAsset(id){return p.customAssets.find(asset=>asset.id===id&&asset.glb)}
-function stageSize(actor){
-  if(!actor.modelDepth||!modelAsset(actor.asset))return actor.size;
+function stageDepth(actor){return actor.modelDepth&&modelAsset(actor.asset)?actor.modelDepth:0}
+function depthScale(actor){
   const distance=2*MODEL_DEPTH_LIMIT;
-  return actor.size*distance/(distance-actor.modelDepth);
+  return distance/(distance-stageDepth(actor));
+}
+function stageSize(actor){
+  return actor.size*depthScale(actor);
+}
+function stagePoint(actor){
+  const scale=p.mode==='3d'?depthScale(actor):1;
+  return {x:actor.x*scale,y:actor.y*scale,scale};
+}
+function visibleStageActors(){
+  const actors=runtime.actors.filter(actor=>actor.visible);
+  return p.mode==='3d'?actors.sort((a,b)=>stageDepth(a)-stageDepth(b)):actors;
 }
 async function readModel(blob,name){
   if(blob.type!=='model/gltf-binary'||blob.size>MODEL_LIMIT)throw Error('Нужна модель GLB размером до 15 МБ');
@@ -198,11 +214,11 @@ function repaintThumbnail(canvas,id,kind){
   else drawSprite(ctx,id,width/2,height-5,height-10,'idle',0,1);
 }
 function stageActor(pt){
-  return runtime.actors.slice().reverse().find(a=>{
-    if(!a.visible)return false;
+  return visibleStageActors().reverse().find(a=>{
     const height=76*stageSize(a)/100,image=customImage(a.asset);
     const {w,h}=image?.naturalWidth?spriteDimensions(image,height):{w:height*.71,h:height};
-    const x=pt.x-a.x,y=a.y+height/2-pt.y,r=-spriteRotation(a);
+    const projected=stagePoint(a);
+    const x=pt.x-projected.x,y=projected.y+height/2-pt.y,r=-spriteRotation(a);
     const localX=x*Math.cos(r)-y*Math.sin(r),localY=x*Math.sin(r)+y*Math.cos(r);
     return Math.abs(localX)<=w/2&&localY<=height/2+3&&localY>=height/2-h;
   });
@@ -243,7 +259,8 @@ async function readAsset(file,kind){
     const scale=Math.min(1,max/Math.max(image.naturalWidth,image.naturalHeight));
     canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
     canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
-    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+    const ctx=canvas.getContext('2d');
+    ctx.imageSmoothingQuality='high';ctx.drawImage(image,0,0,canvas.width,canvas.height);
     const src=canvas.toDataURL('image/webp',.86);
     if(src.length>1e6)throw Error('Изображение слишком большое после обработки');
     return {id:'user-'+uid(),name:file.name.replace(/\.[^.]+$/,'').slice(0,60)||'Изображение',kind,src};
