@@ -73,12 +73,20 @@ class WorldStage{
  select(id){const n=this.nodes.get(id);if(n&&!this.playing)this.gizmo.attach(n.root);else this.gizmo.detach()}
  projection(kind){const camera=kind==='ortho'?this.ortho:this.perspective;if(camera===this.camera)return;
  camera.position.copy(this.camera.position);camera.quaternion.copy(this.camera.quaternion);this.camera=camera;this.orbit.object=camera;this.gizmo.camera=camera;this.orbit.update()}
+ clearBatches(){for(const batch of this.batches||[]){for(const n of batch.members)if(n.mesh)n.mesh.visible=true;batch.mesh.removeFromParent();batch.mesh.dispose()}this.batches=[];this.batchKey=''}
+ batchStatics(){
+ const eligible=[...this.nodes.values()].filter(n=>n.mesh&&n.config.body==='fixed'&&!n.a.scripts.length&&!n.config.parent&&n.root.visible&&n.root.children.length===1);
+ const key=eligible.map(n=>n.a.id).join('/');if(key!==this.batchKey){this.clearBatches();this.batchKey=key;const byType=new Map();
+ for(const n of eligible){const k=[n.config.shape,n.config.color,n.config.metal,n.config.rough].join('/');const group=byType.get(k)||[];group.push(n);byType.set(k,group)}
+ for(const members of byType.values()){if(members.length<4)continue;const first=members[0].mesh,mesh=new T.InstancedMesh(first.geometry,first.material,members.length);mesh.castShadow=mesh.receiveShadow=true;this.scene.add(mesh);this.batches.push({mesh,members,fresh:true});for(const n of members)n.mesh.visible=false}}
+ for(const batch of this.batches||[]){let changed=batch.fresh;for(const [i,n] of batch.members.entries()){n.root.updateWorldMatrix(true,false);const matrix=n.root.matrixWorld;if(batch.fresh||!n.instanceMatrix?.equals(matrix)){batch.mesh.setMatrixAt(i,matrix);n.instanceMatrix=matrix.clone();changed=true}}if(changed){batch.mesh.instanceMatrix.needsUpdate=true;batch.mesh.computeBoundingSphere()}batch.fresh=false}
+ }
  remove(n){if(this.gizmo.object===n.root)this.gizmo.detach();if(n.body&&this.physics)this.physics.removeRigidBody(n.body);
  for(const child of [...n.root.children])if(child.userData.actor)this.scene.attach(child);
- n.root.removeFromParent();dispose(n.root);this.nodes.delete(n.a.id)}
+ n.mixer?.stopAllAction();n.light?.dispose();n.root.removeFromParent();dispose(n.root);this.nodes.delete(n.a.id)}
  reset(space){if(document.pointerLockElement===this.canvas)document.exitPointerLock();this.gizmo.detach();
  for(const n of [...this.nodes.values()])this.remove(n);for(const e of this.effects){e.mesh.removeFromParent();dispose(e.mesh)}this.effects=[];
- this.physics?.free();this.physics=null;this.playing=false;this.target=null;this.acc=0;this.keys.clear();
+ this.clearBatches();this.physics?.free();this.physics=null;this.playing=false;this.target=null;this.acc=0;this.keys.clear();
  this.mode=space.camera;this.distance=space.distance;this.sensitivity=1;this.pitch=.28;this.yaw=0;
  this.scene.background.set(space.sky);this.scene.fog=null;this.ambient.color.set(0xe5f5ff);this.ambient.intensity=1.7;this.sun.intensity=2.4;
  if(this.editorPose){this.camera.position.copy(this.editorPose.eye);this.orbit.target.copy(this.editorPose.target);this.editorPose=null}
@@ -98,7 +106,7 @@ class WorldStage{
  scene.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});n.clips=animations;n.mixer=new T.AnimationMixer(scene);
  }).catch(e=>this.ui.error(e.message));
  }else{const mesh=new T.Mesh(geometry(n.config.shape),new T.MeshStandardMaterial({color:n.config.color,metalness:n.config.metal,roughness:n.config.rough,side:T.DoubleSide}));
- mesh.castShadow=mesh.receiveShadow=true;root.add(mesh)}
+ mesh.castShadow=mesh.receiveShadow=true;n.mesh=mesh;root.add(mesh)}
  this.transform(n);return n;
  }
  transform(n){const {a,root}=n;root.position.copy(pos(a));root.rotation.set((a.modelPitch||0)*rad,(a.modelYaw||0)*rad,(a.modelRoll||0)*rad,'YXZ');
@@ -151,7 +159,7 @@ class WorldStage{
  case 'contact3':if(n.collider&&target?.collider){let touch=this.physics.intersectionPair(n.collider,target.collider);
  this.physics.contactPair(n.collider,target.collider,m=>{if(m.numContacts())touch=true});if(touch)await body()}break;
  case 'chase3':n.chase={target,speed:p.n};break;
- case 'lightSource':{if(n.light){n.light.removeFromParent();n.light.dispose()}
+ case 'lightSource':{if(n.light){n.light.target?.removeFromParent();n.light.removeFromParent();n.light.dispose()}
  const light=p.kind==='sun'?new T.DirectionalLight(p.color,p.n):p.kind==='spot'?new T.SpotLight(p.color,p.n,p.radius):new T.PointLight(p.color,p.n,p.radius);
  light.castShadow=p.kind!=='point';n.root.add(light);if(light.target){light.target.position.set(0,-1,-1);n.root.add(light.target)}n.light=light;break}
  case 'daylight':{const day=p.time==='day';this.sun.intensity=day?2.4:.12;this.ambient.intensity=day?1.7:.34;this.scene.background.set(day?'#b8d9e7':'#16283b');break}
@@ -228,7 +236,7 @@ class WorldStage{
  this.fx=fx;this.postCamera=this.camera;if(fx!=='none'){this.composer=new EffectComposer(this.renderer);
  this.composer.addPass(fx==='ssao'?new SSAOPass(this.scene,this.camera,w,h):new RenderPass(this.scene,this.camera));
  if(fx==='bloom')this.composer.addPass(new UnrealBloomPass(new T.Vector2(w,h),.23,.25,1.05));this.composer.addPass(new OutputPass());}}
- if(this.composer)this.composer.render();else this.renderer.render(this.scene,this.camera);
+ if(playing)this.batchStatics();if(this.composer)this.composer.render();else this.renderer.render(this.scene,this.camera);
  }
 }
 WorldStage.prototype.dropPoint=function(clientX,clientY){const rect=this.canvas.getBoundingClientRect();this.ray.setFromCamera(new T.Vector2((clientX-rect.left)/rect.width*2-1,1-(clientY-rect.top)/rect.height*2),this.camera);return this.ray.ray.intersectPlane(new T.Plane(v(0,1,0),0),v())||v()};

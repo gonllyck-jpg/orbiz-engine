@@ -256,15 +256,23 @@ async function readAsset(file,kind){
   try{
     image.src=url;await image.decode();
     if(!image.naturalWidth||!image.naturalHeight)throw Error('Изображение не читается');
-    const canvas=document.createElement('canvas'), max=kind==='backgrounds'?1280:560;
+    const metadata={id:'user-'+uid(),name:file.name.replace(/\.[^.]+$/,'').slice(0,60)||'Изображение',kind};
+    if(file.size<745000&&Math.max(image.naturalWidth,image.naturalHeight)<=4096&&['image/png','image/jpeg','image/webp'].includes(file.type)){
+      const src=await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=()=>fail(reader.error);reader.readAsDataURL(file)});
+      return {...metadata,src};
+    }
+    const canvas=document.createElement('canvas'),max=kind==='backgrounds'?4096:2048;
     const scale=Math.min(1,max/Math.max(image.naturalWidth,image.naturalHeight));
     canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
     canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
     const ctx=canvas.getContext('2d');
     ctx.imageSmoothingQuality='high';ctx.drawImage(image,0,0,canvas.width,canvas.height);
-    const src=canvas.toDataURL('image/webp',.86);
+    let src=canvas.toDataURL('image/webp',.91);
+    while(src.length>1e6&&Math.max(canvas.width,canvas.height)>480){
+      canvas.width=Math.max(1,Math.floor(canvas.width*.8));canvas.height=Math.max(1,Math.floor(canvas.height*.8));ctx.imageSmoothingQuality='high';ctx.drawImage(image,0,0,canvas.width,canvas.height);src=canvas.toDataURL('image/webp',.89);
+    }
     if(src.length>1e6)throw Error('Изображение слишком большое после обработки');
-    return {id:'user-'+uid(),name:file.name.replace(/\.[^.]+$/,'').slice(0,60)||'Изображение',kind,src};
+    return {...metadata,src};
   }finally{URL.revokeObjectURL(url)}
 }
 let uploadKind,uploading=false;
