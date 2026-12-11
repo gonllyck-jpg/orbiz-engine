@@ -332,12 +332,19 @@ class Runtime {
         else place(target);
         break;
       }
-      case 'modelTransform':{
+      case 'modelTimeline':
+        if(this.models.has(a.asset))await run(block.body);
+        break;
+      case 'modelTransform':case 'modelKeyframe':{
         if(!this.models.has(a.asset))break;
+        const absolute=block.type==='modelKeyframe';
         const {x,y}=a,z=a.modelDepth??0;
-        const dx=limit(x+p.x,-240,240)-x,dy=limit(y+p.y,-135,135)-y;
-        const dz=limit(z+p.z,-MODEL_DEPTH_LIMIT,MODEL_DEPTH_LIMIT)-z;
-        const rotations=Object.entries(modelAxes).map(([axis,key])=>({key,start:a[key]??0,delta:p['r'+axis]})).filter(axis=>axis.delta!==0);
+        const offset=(start,target,bound)=>limit((absolute?0:start)+target,-bound,bound)-start;
+        const dx=offset(x,p.x,240),dy=offset(y,p.y,135),dz=offset(z,p.z,MODEL_DEPTH_LIMIT);
+        const rotations=Object.entries(modelAxes).map(([axis,key])=>{
+          const start=a[key]??0,angle=p['r'+axis];
+          return {key,start,delta:absolute?wrapDegrees(angle-start):angle};
+        }).filter(axis=>axis.delta!==0);
         await this.animate(p.sec,signal,stepping,t=>{
           const progress=smoothStep(t);
           if(dx||dy)move(dx?x+dx*progress:a.x,dy?y+dy*progress:a.y);

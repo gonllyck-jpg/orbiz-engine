@@ -23,6 +23,8 @@ const definitions={
  modelGlide:['motion','плавно сдвинуть 3D по оси',choice('axis','z',axisOptions),'на',field('n',120,-480,480),'за',field('sec',2,0,60),'с'],
  modelSpin:['motion','плавно повернуть 3D по оси',choice('axis','y',axisOptions),'на',field('n',90,-360,360),'° за',field('sec',2,0,60),'с'],
  modelTransform:['motion','плавно изменить 3D: сдвиг X',field('x',0,-480,480),'Y',field('y',0,-270,270),'Z',field('z',120,-360,360),'поворот X',field('rx',0,-360,360),'° Y',field('ry',90,-360,360),'° Z',field('rz',0,-360,360),'° за',field('sec',2,0,60),'с'],
+ modelTimeline:['motion','анимация 3D по ключевым кадрам'],
+ modelKeyframe:['motion','ключевой кадр 3D: X',field('x',0,-240,240),'Y',field('y',0,-135,135),'Z',field('z',0,-MODEL_DEPTH_LIMIT,MODEL_DEPTH_LIMIT),'поворот X',field('rx',0,-360,360),'° Y',field('ry',0,-360,360),'° Z',field('rz',0,-360,360),'° за',field('sec',1,0,60),'с'],
  goto:['motion','перейти в x',field('x',0,-240,240),'y',field('y',0,-135,135)],
  dx:['motion','изменить x на',field('n',10,-480,480)],
  dy:['motion','изменить y на',field('n',10,-270,270)],
@@ -54,7 +56,7 @@ const definitions={
  receive:['events','когда получено',field('message','старт')],
  waitKey:['sensing','ждать клавишу',choice('key',' ',keys)]
 };
-const containers=new Set(['repeat','forever','edge','touch','held','compare']);
+const containers=new Set(['repeat','forever','edge','touch','held','compare','modelTimeline']);
 const assetKinds={characters:PixelArt.characters,backgrounds:PixelArt.backgrounds,props:PixelArt.props};
 function assets(kind,custom=[]){return [...assetKinds[kind],...custom.filter(a=>a.kind===kind)]}
 function backdropOptions(custom=[],removed=[]){return Object.fromEntries([['none','Без фона'],...assets('backgrounds',custom).filter(a=>!removed.includes(a.id)).map(a=>[a.id,a.name])])}
