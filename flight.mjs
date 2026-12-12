@@ -22,7 +22,7 @@ export class Flight {
   drone.body.setLinvel(new T.Vector3(),true);
   this.elapsed=0;this.next=0;this.finished=false;
   this.last=drone.spawn.clone();
-  this.bank=0;this.heading=0;this.lastYaw=0;
+  this.tilt=0;this.bank=0;this.heading=0;this.lastYaw=0;
   if(this.active){stage.yaw=0;stage.pitch=this.byLook?0:.12}
   if(this.mission)this.restore(0);
   this.gates.forEach((g,i)=>g.mesh.material.color.set(i?'#c27945':'#63ffde'));
@@ -46,15 +46,15 @@ export class Flight {
   if(!stage.player)return;
   if(code==='KeyR'){this.reset();return}
   if(code==='KeyE'){
-   if(!this.active&&stage.player.root.position.distanceTo(drone.root.position)>2.8)return;
-   this.active=!this.active;
+   if(this.active||stage.player.root.position.distanceTo(drone.root.position)>2.8)return;
+   this.active=true;
    stage.keys.clear();
-   stage.target=this.active?drone:stage.player;
-   stage.mode=this.active?'first':'third';
-   stage.yaw=this.active?this.heading:0;stage.pitch=this.active&&this.byLook?0:.12;
+   stage.target=drone;
+   stage.yaw=this.heading;stage.pitch=this.byLook?0:.12;
    stage.previousTarget=null;
    drone.body.setLinvel(new T.Vector3(),true);
    stage.capturePointer();
+   return;
   }
   if(!this.active)return;
   if(code==='KeyG'){
@@ -77,6 +77,14 @@ export class Flight {
    .normalize().multiplyScalar(9).applyAxisAngle(up,stage.yaw);
   if(manual)move.y=(Number(keys.has('Space'))-Number(down))*5;
   const velocity=new T.Vector3().copy(drone.body.linvel());
+  const forward=velocity.x*Math.sin(stage.yaw)+velocity.z*Math.cos(stage.yaw);
+  const thrust=axis('KeyW','KeyS');
+  this.tilt=T.MathUtils.damp(this.tilt,T.MathUtils.clamp(-thrust*.32-forward*.016,-.38,.38),8,dt);
+  const rpm=32+Math.min(14,velocity.length()*1.45)+Math.max(0,move.y);
+  for(const {rotor,trail,spin} of drone.rotors||[]){
+   rotor.rotation.y+=spin*rpm*dt;
+   trail.visible=true;
+  }
   for(const key of ['x','y','z']){
    velocity[key]=T.MathUtils.damp(velocity[key],move[key],move[key]===0?16:9,dt);
    if(!move[key]&&Math.abs(velocity[key])<.02)velocity[key]=0;
