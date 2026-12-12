@@ -19,9 +19,18 @@ function readProjects(){
   });
 }
 let lastWrite=0;
+const removedProjects=new Set();
+function mergeSavedProjects(stored,current,project,deleted){
+ const projects={...(stored?.projects||{})};
+ for(const id of deleted)delete projects[id];
+ projects[current]=project;
+ return {current,projects};
+}
 function storeProjects(state){
   const write=++lastWrite;
+  const {current}=state,project=state.projects[current],deleted=[...removedProjects];
   const finish=ok=>{
+    if(ok)for(const id of deleted)removedProjects.delete(id);
     if(write!==lastWrite)return;
     $('saveState').textContent=ok?'Сохранено':'В памяти вкладки';
     $('saveState').title=ok?'Проект сохранён в этом браузере':'Скачайте проект через меню «Файл»';
@@ -29,13 +38,15 @@ function storeProjects(state){
   if(projectDB){
     try{
       const tx=projectDB.transaction('studio','readwrite');
-      tx.objectStore('studio').put(state,'projects');
+      const store=tx.objectStore('studio'),read=store.get('projects');
+      read.onsuccess=()=>store.put(mergeSavedProjects(read.result||state,current,project,deleted),'projects');
       tx.oncomplete=()=>finish(true);
       tx.onabort=()=>finish(false);
     }catch{finish(false)}
     return;
   }
-  try{localStorage.setItem(saveKey,JSON.stringify(state));finish(true)}catch{finish(false)}
+  try{const latest=JSON.parse(localStorage.getItem(saveKey)||'null');
+    localStorage.setItem(saveKey,JSON.stringify(mergeSavedProjects(latest||state,current,project,deleted)));finish(true)}catch{finish(false)}
 }
 async function bootStudio(){
   if(remotePlayer){
