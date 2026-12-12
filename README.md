@@ -1,12 +1,14 @@
-# Orbiz Launcher 1.6 для Windows x64
+# Orbiz Launcher 1.7 для Windows x64
 
-[Скачать Orbiz Launcher 1.6](https://raw.githubusercontent.com/gonllyck-jpg/orbiz-engine/launcher-windows/OrbizLauncher-1.6.exe)
+[Скачать Orbiz Launcher 1.7](https://raw.githubusercontent.com/gonllyck-jpg/orbiz-engine/launcher-windows/OrbizLauncher-1.7.exe)
 
 Закройте предыдущую версию и запустите скачанный файл. Нужен Microsoft Edge WebView2 Runtime. Проекты и настройки сохраняются в профиле приложения. Контрольная сумма находится в SHA256.txt.
 
 ![Главная страница](OrbizWinter.png)
 
 ## Что попробовать
+
+В «Конструкциях» теперь 16 наборов. Для выравнивания выберите объекты в иерархии с Ctrl, нажмите Ctrl + K и найдите «Выровнять и распределить». Для равных промежутков или шага центров нужны три объекта или больше.
 
 Нажмите «В редактор», затем «Инструменты» или Ctrl + K. Введите «Парк» и нажмите Enter. В игре используйте WASD для прогулки, Shift для бега и пробел для прыжка.
 
@@ -17,3 +19,4 @@
 Стартовая страница поддерживает избранное, поиск, сортировку, запуск и экспорт проектов. Снежинка включает и выключает зимние украшения. Логотип ORBIZ возвращает на главную страницу.
 
 [Orbiz Library](https://orbiz-library.knobbyosprey256.chatgpt.site/) открывается в браузере. Для переноса проекта скачайте .orbiz и перетащите его в лаунчер.
+
