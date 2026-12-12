@@ -172,9 +172,51 @@ class WorldStage{
   }
  }
  if(n.config.role==='drone'){
-  for(const x of [-.54,.54])for(const z of [-.62,.62]){
-   const rotor=new T.Mesh(new T.CylinderGeometry(.32,.32,.14,18),new T.MeshStandardMaterial({color:'#162f42'}));
-   rotor.position.set(x,.5,z);root.add(rotor);
+  // Keep the original physics body and compensate for the short Y axis visually.
+  const frame=new T.Group();
+  frame.scale.set(1,2.4,1.18);root.add(frame);
+  n.mesh.geometry.dispose();
+  n.mesh.geometry=new T.SphereGeometry(1,12,8);
+  n.mesh.scale.set(.23,.155,.39);n.mesh.position.y=.045;
+  n.mesh.material.flatShading=true;frame.add(n.mesh);
+  const carbon=new T.MeshStandardMaterial({color:0x182338,metalness:.52,roughness:.36});
+  const alloy=new T.MeshStandardMaterial({color:0x8097ae,metalness:.68,roughness:.27});
+  const led=color=>new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:1.55});
+  const cyan=led(0x20dcff),red=led(0xff3514);
+  const box=new T.BoxGeometry(),cylinder=new T.CylinderGeometry(.5,.5,1,16);
+  function part(parent,geometry,mat,x,y,z,w,h,d){
+   const m=new T.Mesh(geometry,mat);m.position.set(x,y,z);m.scale.set(w,h,d);
+   m.castShadow=true;parent.add(m);return m;
+  }
+  part(frame,box,carbon,0,-.055,0,.35,.13,.61);
+  part(frame,box,carbon,0,.172,.04,.16,.055,.4);
+  part(frame,box,cyan,0,.203,.04,.036,.012,.27);
+  part(frame,box,red,0,0,.34,.23,.05,.035);
+  for(const [z,r,m] of [[-.335,.24,carbon],[-.388,.196,alloy],[-.413,.155,carbon],[-.433,.103,cyan]]){
+   part(frame,cylinder,m,0,.012,z,r,.045,r).rotation.x=Math.PI/2;
+  }
+  n.rotors=[];
+  const blur=new T.MeshBasicMaterial({color:0xbfeaff,transparent:true,opacity:.13,depthWrite:false,side:T.DoubleSide});
+  const disc=new T.CircleGeometry(.282,32);
+  for(const i of [-1,1]){
+   part(frame,box,carbon,i*.138,-.144,0,.042,.095,.42);
+   part(frame,box,alloy,i*.138,-.19,0,.054,.03,.49);
+   for(const j of [-1,1]){
+    const x=i*.445,z=j*.386;
+    part(frame,box,carbon,x/2,-.028,z/2,.61,.077,.089).rotation.y=-i*j*.715;
+    part(frame,cylinder,carbon,x,.015,z,.157,.15,.157);
+    part(frame,cylinder,j<0?cyan:red,x,.06,z,.162,.026,.162);
+    part(frame,cylinder,alloy,x,.114,z,.081,.072,.081);
+    const rotor=new T.Group();frame.add(rotor);rotor.position.set(x,.141,z);
+    rotor.rotation.y=i*j*.69;
+    for(const side of [-1,1]){
+     const blade=part(rotor,box,carbon,side*.146,0,0,.26,.013,.046);
+     blade.rotation.x=side*.19;
+     part(rotor,box,n.mesh.material,side*.252,0,0,.035,.017,.05);
+    }
+    const trail=new T.Mesh(disc,blur);trail.rotation.x=-Math.PI/2;trail.visible=false;rotor.add(trail);
+    n.rotors.push({rotor,trail,spin:i*j});
+   }
   }
  }
  this.transform(n);return n;
@@ -458,7 +500,7 @@ class WorldStage{
  this.physics.step();
  for(const n of this.nodes.values())if(n.config.pursuit&&n.collider&&this.player?.collider&&this.ui.round?.()===1)this.physics.contactPair(n.collider,this.player.collider,manifold=>{if(manifold.numContacts())n.pursuitContact=this.player.a.id});
  for(const n of this.nodes.values())if(n.body){const pt=v().copy(n.body.translation());n.root.parent.worldToLocal(pt);place(n.a,pt);n.root.position.copy(pt);
- if(n===this.flight?.drone&&this.flight.active)n.root.rotation.set(0,this.yaw,this.flight.bank,'YXZ');
+ if(n===this.flight?.drone&&this.flight.active)n.root.rotation.set(this.flight.tilt,this.yaw,this.flight.bank,'YXZ');
  if(n.body.isDynamic()&&!n.player&&!n.chase&&n!==this.flight?.drone){const q=new T.Quaternion().copy(n.body.rotation());n.root.quaternion.copy(n.root.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q));
  n.a.modelPitch=n.root.rotation.x/rad;n.a.modelYaw=n.root.rotation.y/rad;n.a.modelRoll=n.root.rotation.z/rad}
  if(n.player&&n.a.y < -600){place(n.a,n.spawn);n.body.setTranslation(n.spawn,true);n.body.setLinvel(v(),true)}}
