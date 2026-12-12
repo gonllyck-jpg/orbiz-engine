@@ -149,7 +149,7 @@ function stageInfo(view){
  if(summary.textContent!==label)summary.textContent=label;
  if(flying){
   const hint='E — пульт / пилот · G — сменить режим · '+(flying.byLook?'W / S — вперёд и назад по взгляду':'W / S — вперёд и назад по горизонтали')+
-   ' · A / D — вбок · мышь — обзор · пробел — вверх · C — вниз · V — вид · R — сброс'+(flying.mission?' · Летите через кольца':' · T — гонка');
+   ' · A / D — вбок · мышь — обзор · пробел — вверх · Shift — вниз · V — вид · R — сброс'+(flying.mission?' · Летите через кольца':' · T — гонка');
   if(help.querySelector('p').textContent!==hint)help.querySelector('p').textContent=hint;
  }
 }

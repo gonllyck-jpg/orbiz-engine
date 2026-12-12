@@ -73,13 +73,14 @@ export class Flight {
   const {stage,drone}=this;
   const keys=stage.keys;
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
-  const manual=keys.has('Space')||keys.has('KeyC');
+  const down=keys.has('ShiftLeft')||keys.has('ShiftRight');
+  const manual=keys.has('Space')||down;
   const pitch=this.byLook&&!manual?stage.pitch:0;
   const forward=axis('KeyW','KeyS');
   // Positive camera pitch looks down. Strafing stays horizontal.
   const move=new T.Vector3(axis('KeyD','KeyA'),-forward*Math.sin(pitch),-forward*Math.cos(pitch))
    .normalize().multiplyScalar(9).applyAxisAngle(up,stage.yaw);
-  if(manual)move.y=axis('Space','KeyC')*5;
+  if(manual)move.y=(Number(keys.has('Space'))-Number(down))*5;
   const velocity=new T.Vector3().copy(drone.body.linvel());
   for(const key of ['x','y','z']){
    velocity[key]=T.MathUtils.damp(velocity[key],move[key],move[key]===0?16:9,dt);

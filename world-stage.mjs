@@ -95,7 +95,7 @@ class WorldStage{
  for(const type of ['keydown','keyup'])document.addEventListener(type,e=>{if(type==='keyup'){this.keys.delete(e.code);return}
  if(e.target.matches('input,select,textarea')||e.target.closest('dialog')||document.querySelector('dialog[open]')||e.repeat&&!this.keys.has(e.code))return;
  if(this.playing&&!this.ui.paused()&&this.flight&&!e.repeat)this.flight.key(e.code);
- if(this.flight?.active&&['KeyW','KeyS','KeyA','KeyD','Space','KeyC','KeyG'].includes(e.code))e.preventDefault();
+ if(this.flight?.active&&['KeyW','KeyS','KeyA','KeyD','Space','ShiftLeft','ShiftRight','KeyG'].includes(e.code))e.preventDefault();
  this.keys.add(e.code)});
  window.addEventListener('blur',()=>this.keys.clear());
  }
