@@ -9,6 +9,8 @@ export class Flight {
   this.recordKey='orbiz-course:'+this.gates.map(n=>n.spawn.toArray().join(',')).join('/');
   try{this.best=Number(localStorage.getItem(this.recordKey))||0}catch{}
   this.active=false;
+  this.byLook=true;
+  try{this.byLook=localStorage.getItem('orbiz-flight-mode')!=='arcade'}catch{}
   this.reset();
  }
  reset(){
@@ -21,7 +23,7 @@ export class Flight {
   this.elapsed=0;this.next=0;this.finished=false;
   this.last=drone.spawn.clone();
   this.bank=0;this.heading=0;this.lastYaw=0;
-  if(this.active){stage.yaw=0;stage.pitch=.12}
+  if(this.active){stage.yaw=0;stage.pitch=this.byLook?0:.12}
   if(this.mission)this.restore(0);
   this.gates.forEach((g,i)=>g.mesh.material.color.set(i?'#c27945':'#63ffde'));
  }
@@ -54,12 +56,16 @@ export class Flight {
    stage.keys.clear();
    stage.target=this.active?drone:stage.player;
    stage.mode=this.active?'first':'third';
-   stage.yaw=this.active?this.heading:0;stage.pitch=.12;
+   stage.yaw=this.active?this.heading:0;stage.pitch=this.active&&this.byLook?0:.12;
    stage.previousTarget=null;
    drone.body.setLinvel(new T.Vector3(),true);
    stage.capturePointer();
   }
   if(!this.active)return;
+  if(code==='KeyG'){
+   this.byLook=!this.byLook;
+   try{localStorage.setItem('orbiz-flight-mode',this.byLook?'look':'arcade')}catch{}
+  }
   if(code==='KeyV')stage.mode=stage.mode==='first'?'third':'first';
   if(code==='KeyT'&&!this.mission){this.racing=!this.racing;this.reset()}
  }
@@ -67,11 +73,18 @@ export class Flight {
   const {stage,drone}=this;
   const keys=stage.keys;
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
-  const move=new T.Vector3(axis('KeyD','KeyA'),0,axis('KeyS','KeyW')).normalize().multiplyScalar(9).applyAxisAngle(up,stage.yaw);
-  move.y=(Number(keys.has('Space'))-Number(keys.has('ControlLeft')||keys.has('ControlRight')))*5;
+  const manual=keys.has('Space')||keys.has('KeyC');
+  const pitch=this.byLook&&!manual?stage.pitch:0;
+  const forward=axis('KeyW','KeyS');
+  // Positive camera pitch looks down. Strafing stays horizontal.
+  const move=new T.Vector3(axis('KeyD','KeyA'),-forward*Math.sin(pitch),-forward*Math.cos(pitch))
+   .normalize().multiplyScalar(9).applyAxisAngle(up,stage.yaw);
+  if(manual)move.y=axis('Space','KeyC')*5;
   const velocity=new T.Vector3().copy(drone.body.linvel());
-  velocity.lerp(move,1-Math.exp(-dt*(move.lengthSq()?5:7)));
-  if(velocity.lengthSq()<.0004)velocity.setScalar(0);
+  for(const key of ['x','y','z']){
+   velocity[key]=T.MathUtils.damp(velocity[key],move[key],move[key]===0?16:9,dt);
+   if(!move[key]&&Math.abs(velocity[key])<.02)velocity[key]=0;
+  }
   drone.body.setLinvel(velocity,true);
   const turn=(stage.yaw-this.lastYaw)/dt;
   this.lastYaw=stage.yaw;

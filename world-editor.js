@@ -125,6 +125,7 @@ function stageInfo(view){
  const info=$('flightStatus'),help=$('gameHelp');
  const retry=$('roundRetry');if(view?.mission!=='escape'||!view.playing||runtime.variables.get('Раунд')!==-1)retry.hidden=true;
  if(view?.mission==='escape'&&view.playing){
+  const summary=help.querySelector('summary');if(summary.textContent!=='Управление')summary.textContent='Управление';
   help.hidden=false;help.querySelector('p').textContent='WASD — бег · Shift — спринт · Пробел — прыжок · V — вид. Скройтесь за стеной и смените выход.';
   const vars=runtime.variables;
   info.hidden=false;
@@ -143,7 +144,14 @@ function stageInfo(view){
  info.hidden=!flying;
  if(flying)info.textContent=flying.status;
  help.hidden=!flying;
- if(flying)help.querySelector('p').textContent='WASD — движение · E — пульт / пилот · мышь — обзор · пробел / Ctrl — высота · V — вид · R — сброс'+(flying.mission?' · Подлетите к центру каждого кольца':' · T — гонка');
+ const summary=help.querySelector('summary');
+ const label=flying?.active?'G · '+(flying.byLook?'Лететь по взгляду':'Аркадный режим')+' · Управление':'Управление';
+ if(summary.textContent!==label)summary.textContent=label;
+ if(flying){
+  const hint='E — пульт / пилот · G — сменить режим · '+(flying.byLook?'W / S — вперёд и назад по взгляду':'W / S — вперёд и назад по горизонтали')+
+   ' · A / D — вбок · мышь — обзор · пробел — вверх · C — вниз · V — вид · R — сброс'+(flying.mission?' · Летите через кольца':' · T — гонка');
+  if(help.querySelector('p').textContent!==hint)help.querySelector('p').textContent=hint;
+ }
 }
 function drawDisplay(t){
  requestAnimationFrame(drawDisplay);const elapsed=lastTick?Math.min((t-lastTick)/1000,.2):0;lastTick=t;
