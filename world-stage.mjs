@@ -115,7 +115,7 @@ class WorldStage{
  camera.position.copy(this.camera.position);camera.quaternion.copy(this.camera.quaternion);this.camera=camera;this.orbit.object=camera;this.gizmo.camera=camera;this.orbit.update()}
  clearBatches(){for(const batch of this.batches||[]){for(const n of batch.members)if(n.mesh)n.mesh.visible=true;batch.mesh.removeFromParent();batch.mesh.dispose()}this.batches=[];this.batchKey=''}
  batchStatics(){
- const eligible=[...this.nodes.values()].filter(n=>n.mesh&&n.config.body==='fixed'&&!n.a.scripts.length&&!n.config.parent&&!n.config.utility&&n.root.visible&&n.root.children.length===1);
+ const eligible=[...this.nodes.values()].filter(n=>n.mesh&&!n.config.role&&n.config.body==='fixed'&&!n.a.scripts.length&&!n.config.parent&&!n.config.utility&&n.root.visible&&n.root.children.length===1);
  const key=eligible.map(n=>n.a.id).join('/');if(key!==this.batchKey){this.clearBatches();this.batchKey=key;const byType=new Map();
  for(const n of eligible){const k=[n.config.shape,n.config.color,n.config.metal,n.config.rough].join('/');const group=byType.get(k)||[];group.push(n);byType.set(k,group)}
  for(const members of byType.values()){if(members.length<4)continue;const first=members[0].mesh,mesh=new T.InstancedMesh(first.geometry,first.material,members.length);mesh.castShadow=mesh.receiveShadow=true;this.scene.add(mesh);this.batches.push({mesh,members,fresh:true});for(const n of members)n.mesh.visible=false}}
@@ -158,8 +158,11 @@ class WorldStage{
   snow.position.y=.36;root.add(snow);
  }
  if(n.config.role==='gate'){
-  n.mesh.geometry.dispose();n.mesh.geometry=new T.TorusGeometry(2,.095,12,56);
-  n.mesh.material.emissive.set('#265448');
+  n.mesh.geometry.dispose();n.mesh.geometry=new T.TorusGeometry(2,.165,12,64);
+  n.mesh.material.dispose();
+  n.mesh.material=new T.MeshBasicMaterial({color:'#ffbb38',side:T.DoubleSide});
+  const rim=new T.Mesh(new T.TorusGeometry(2.18,.046,8,64),new T.MeshBasicMaterial({color:'#14233c'}));
+  root.add(rim);
  }
  if(n.config.role==='resident'||n.config.role==='pilot'){
   const head=new T.Mesh(new T.SphereGeometry(.38,16,12),new T.MeshStandardMaterial({color:'#e4ae82'}));
