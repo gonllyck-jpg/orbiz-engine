@@ -29,7 +29,10 @@ function worldCommit(id,position,angles,scale){
 }
 function ensureWorld(){
  if(!nativeWorld()||worldError)return null;
- try{if(!worldView)worldView=new OrbizWorld($('worldCanvas'),{before,paused:()=>runtime.paused,round:()=>runtime.variables?.get('Раунд'),clock:()=>runtime.timerSeconds(),savePose:(eye,look)=>{if(nativeWorld()&&!runtime.active){Object.assign(p.space,{eye,look});persist()}},commit:worldCommit,select:worldSelect,selectMany:ids=>{pickedWorld.clear();for(const id of ids.slice(1))pickedWorld.add(id);worldSelect(ids[0],false,true)},defaults:shape=>worldObject({shape}),error:msg=>toast(msg,4500)});
+ try{if(!worldView)worldView=new OrbizWorld($('worldCanvas'),{before,paused:()=>runtime.paused,chime:(n,end)=>{
+  const a=runtime.actors.find(a=>a.world?.role==='drone');
+  if(a&&runtime.audio)runtime.tone(a,[392,494,587,784][n-1]||523,end ? .42 : .16,'sine',new AbortController().signal).catch(()=>{})
+ },round:()=>runtime.variables?.get('Раунд'),clock:()=>runtime.timerSeconds(),savePose:(eye,look)=>{if(nativeWorld()&&!runtime.active){Object.assign(p.space,{eye,look});persist()}},commit:worldCommit,select:worldSelect,selectMany:ids=>{pickedWorld.clear();for(const id of ids.slice(1))pickedWorld.add(id);worldSelect(ids[0],false,true)},defaults:shape=>worldObject({shape}),error:msg=>toast(msg,4500)});
  if(lastWorldProject!==p.id||lastWorldScene!==runtime.sceneKey||(!runtime.active&&worldView.playing)){
  worldView.reset(p.space);lastWorldProject=p.id;lastWorldScene=runtime.sceneKey}
  if(runtime.active&&!worldView.playing){worldView.sync(runtime.actors,p.customAssets);worldView.start()}return worldView;
@@ -142,7 +145,7 @@ function stageInfo(view){
  }
  const flying=view?.flight;
  info.hidden=!flying;
- if(flying)info.textContent=flying.status;
+ if(flying){const text=flying.status;if(info.textContent!==text)info.textContent=text}
  help.hidden=!flying;
  const summary=help.querySelector('summary');
  const label=flying?.active?'G · '+(flying.byLook?'Лететь по взгляду':'Аркадный режим')+' · Управление':'Управление';

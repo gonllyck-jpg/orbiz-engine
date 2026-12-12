@@ -20,7 +20,7 @@ const pos=a=>v(a.x/12,a.y/12,(a.modelDepth||0)/12);
 const place=(a,p)=>{a.x=p.x*12;a.y=p.y*12;a.modelDepth=p.z*12};
 function dispose(root){
  const resources=new Set();
- root.traverse(o=>{if(o.geometry)resources.add(o.geometry);
+ root.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)resources.add(o.geometry);
  for(const m of [].concat(o.material||[])){resources.add(m);for(const t of Object.values(m))if(t?.isTexture)resources.add(t)}});
  for(const r of resources)r.dispose();
 }
@@ -131,7 +131,15 @@ class WorldStage{
  for(const part of this.parts||[]){part.removeFromParent();dispose(part)}this.parts=[];
  this.flight=null;this.mission=space.mission;this.mode=space.camera;this.distance=space.distance;this.sensitivity=1;this.pitch=.28;this.yaw=0;
  this.scene.background.set(space.sky);this.scene.fog=null;this.ambient.color.set(0xe5f5ff);this.ambient.intensity=1.7;this.sun.intensity=2.4;
- if(this.mission==='signal'){this.scene.fog=new T.Fog(space.sky,30,95);this.ambient.color.set('#b2c7ff');this.sun.intensity=1.6}
+ this.snowfall=null;
+ if(this.mission==='signal'){
+  this.scene.fog=new T.Fog(space.sky,18,76);this.ambient.color.set('#a6ccff');this.sun.intensity=1.85;
+  const field=new T.BufferGeometry(),flakes=[];
+  for(let i=1;i<=1800;i++)flakes.push(17*Math.sin(i*37),i*1.713%28,28*Math.sin(i*13)-11);
+  field.setAttribute('position',new T.Float32BufferAttribute(flakes,3));
+  this.snowfall=new T.Points(field,new T.PointsMaterial({color:0xffffff,size:.048,transparent:true,opacity:.78,depthWrite:false}));
+  this.scene.add(this.snowfall);this.parts.push(this.snowfall);
+ }
  if(this.editorPose){this.camera.position.copy(this.editorPose.eye);this.orbit.target.copy(this.editorPose.target);this.editorPose=null}
  if(space.eye&&space.look){this.camera.position.fromArray(space.eye);this.orbit.target.fromArray(space.look)}
  this.projection(space.projection);this.orbit.enabled=true;this.orbit.update()}
@@ -160,8 +168,22 @@ class WorldStage{
  if(n.config.role==='gate'){
   n.mesh.geometry.dispose();n.mesh.geometry=new T.TorusGeometry(2,.095,12,56);
   n.mesh.material.emissive.set('#265448');
+  if(this.mission==='signal'){
+   const ticks=new T.InstancedMesh(new T.BoxGeometry(.09,.22,.11),new T.MeshBasicMaterial({color:'#fff4bb'}),16);
+   for(let i=0;i<16;i++){
+    const angle=i*Math.PI/8;
+    ticks.setMatrixAt(i,new T.Matrix4().makeRotationZ(angle).setPosition(-2.04*Math.sin(angle),2.04*Math.cos(angle),.05))
+   }
+   root.add(ticks);
+  }
  }
  if(n.config.role==='resident'||n.config.role==='pilot'){
+  if(this.mission==='signal'&&n.config.role==='pilot'){
+   const cap=new T.Mesh(new T.SphereGeometry(.42,16,10,0,Math.PI*2,0,Math.PI*.56),new T.MeshStandardMaterial({color:'#e95135'}));
+   cap.scale.y=.5;cap.position.y=.43;
+   const trim=new T.Mesh(new T.CylinderGeometry(.43,.43,.065,18),new T.MeshStandardMaterial({color:'#ffde9e'}));
+   trim.position.y=.42;root.add(cap,trim);
+  }
   const head=new T.Mesh(new T.SphereGeometry(.38,16,12),new T.MeshStandardMaterial({color:'#e4ae82'}));
   head.position.y=.39;head.scale.y=.45;root.add(head);
   n.mesh.scale.set(.86,.55,.86);n.mesh.position.y=.045;
@@ -187,13 +209,18 @@ class WorldStage{
   return {position:position.toArray(),angles:[e.x/rad,e.y/rad,e.z/rad],scale:scale.toArray()};
  }
  makeBody(n,kind){
- if(!this.physics)return;if(n.config.shape==='group'||n.config.cameraHands||n.config.skin)kind='off';if(n.body)this.physics.removeRigidBody(n.body);n.body=null;n.collider=null;n.kind=kind;if(kind==='off')return;
+ if(!this.physics)return;if(n.config.role==='gate')kind='fixed';if(n.config.shape==='group'||n.config.cameraHands||n.config.skin)kind='off';if(n.body)this.physics.removeRigidBody(n.body);n.body=null;n.collider=null;n.kind=kind;if(kind==='off')return;
  const dynamic=kind==='dynamic';const desc=dynamic?R.RigidBodyDesc.dynamic():kind==='kinematic'?R.RigidBodyDesc.kinematicPositionBased():R.RigidBodyDesc.fixed();
  const pt=n.root.getWorldPosition(v()),q=n.root.getWorldQuaternion(new T.Quaternion());
  desc.setTranslation(pt.x,pt.y,pt.z).setRotation(q);if(n.player||n.chase)desc.lockRotations().setCcdEnabled(true);
  n.body=this.physics.createRigidBody(desc);const s=n.root.getWorldScale(v()).multiplyScalar(.5);
  const h=n.config.shape;let shape;
  if(n.modelExtent&&!n.player)s.multiply(n.modelExtent);s.max(v(.015,.015,.015));
+ if(n.config.role==='gate'){
+  const g=n.mesh.geometry.clone();g.scale(s.x*2,s.y*2,s.z*2);
+  n.collider=this.physics.createCollider(R.ColliderDesc.trimesh(g.attributes.position.array,new Uint32Array(g.index.array)).setFriction(.65),n.body);
+  g.dispose();return;
+ }
  if(n.player||h==='capsule')shape=R.ColliderDesc.capsule(Math.max(.01,s.y-Math.min(s.x,s.z,s.y)),Math.min(s.x,s.z,s.y));
  else if(h==='sphere'&&Math.abs(s.x-s.y)+Math.abs(s.x-s.z)<.001)shape=R.ColliderDesc.ball(s.x);
  else if(h==='cylinder')shape=R.ColliderDesc.cylinder(s.y,Math.max(s.x,s.z));
@@ -482,6 +509,14 @@ class WorldStage{
  this.camera.lookAt(target);
  }
  draw(dt,playing,paused,actors,assets,settings,selected){
+ if(this.snowfall&&playing&&!paused){
+  const a=this.snowfall.geometry.attributes.position;
+  for(let i=1;i<a.array.length;i+=3){
+   a.array[i]-=dt*(.52+i%7*.11);
+   if(a.array[i]<0)a.array[i]+=28
+  }
+  a.needsUpdate=true
+ }
  this.sync(actors,assets);if(playing&&!this.playing)this.start();this.orbit.enabled=!this.gizmo.dragging&&(!playing||this.mode==='free');
  this.grid.visible=this.axes.visible=!playing;if(!playing&&this.camera.isPerspectiveCamera)this.camera.fov=52;if(!playing&&this.gizmo.object?.userData.actor!==selected)this.select(selected);
  if(playing&&!paused){this.acc=Math.min((this.acc||0)+dt,.2);while(this.physics&&this.acc>=1/60){if(this.target)this.previousTarget=this.target.root.getWorldPosition(v());this.step(1/60);this.acc-=1/60}

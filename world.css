@@ -163,3 +163,4 @@
 .stage-wrap.large-window .speech{font-size:clamp(15px,2.4vmin,30px)}
 #gameFrame #watchers .watch{width:fit-content;max-width:100%}
 html:has(.stage-wrap.large-window),body:has(.stage-wrap.large-window){overflow:hidden}
+#flightStatus{white-space:pre-line;font-variant-numeric:tabular-nums}

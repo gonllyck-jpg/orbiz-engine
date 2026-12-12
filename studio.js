@@ -62,7 +62,8 @@ function renderStageState(){if(!runtime.background)return;
 function renderWatchers(){
  const names=(p.hudNames||'').split(',').map(s=>s.trim()).filter(Boolean);
  $('gameFrame').dataset.hud=p.hud||'normal';
- const watched=[...runtime.watch.values()].filter(w=>!names.length||names.includes(w.name)).map(({name,actorId})=>{
+ const polarHUD=/^user-polar-[01]$/.test(runtime.background);
+ const watched=[...runtime.watch.values()].filter(w=>!polarHUD||!["Грузы","Защита","Сигналы","Секунды"].includes(w.name)).filter(w=>!names.length||names.includes(w.name)).map(({name,actorId})=>{
   const sprite=actorId&&runtime.actors.find(s=>s.id===actorId);
   const value=sprite?sprite.locals.get(name):runtime.variables?.get(name);
   const label=sprite?sprite.name+' · '+name:name;
@@ -100,7 +101,14 @@ function drawScene(ctx,excluded){
   }else{ctx.fillStyle='#0a0a0a';ctx.fillRect(0,0,480,270)}
  }
  else drawBackground(ctx,runtime.background,480,270);
+ if(runtime.background==='user-beacon-bay'&&runtime.active){
+  ctx.save();ctx.fillStyle='#bcf6ff99';
+  for(let i=0;i<24;i++)ctx.fillRect((i*71+artFrame*.24)%480,159+i*13%43,6+i%11,1);
+  ctx.restore()
+ }
  ctx.drawImage(strokes.canvas,0,0);
+ const polar=/^user-polar-[0-3]$/.test(runtime.background);
+ if(polar)polarOverlay(ctx,Number(runtime.background.at(-1)),runtime,artFrame);
  for(const a of visibleStageActors())if(a!==excluded)drawActor(ctx,a);
 }
 function drawStage(t){drawDisplay(t)}

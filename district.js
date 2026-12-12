@@ -28,12 +28,12 @@ function district(){
  for(const x of [-4,4])add('Опора',x,3,-4,[1,6,1],'#d2baa0');
  add('Арка',0,6.45,-4,[9,.9,1],'#ce8959');
  for(const [x,z] of [[-5,1],[5,4],[6,-17],[-5,12]])add('Житель',x,.9,z,[.7,1.8,.7],'#2d617d','resident','capsule');
- return {...makeProject('FPV · Квартал','outpost',objects),mode:'3d',space:worldSettings({eye:[12,12,22],look:[0,2,-5],sky:'#a7cfe0'})};
+ return {...makeProject('FPV · Квартал','outpost',objects),mode:'3d',cover:polarArt('race'),space:worldSettings({eye:[12,12,22],look:[0,2,-5],sky:'#77b7e0'})};
 }
-templateProjects.unshift(['FPV · Квартал','Подойдите к дрону и нажмите E. Свободный полёт и трасса на время.','monitor',district]);
+templateProjects.unshift(['FPV · Квартал','W — подойти, E — за пульт. T — гонка через четыре кольца. R — повтор.','monitor',district]);
 function lastSignal(){
  const project=district(),list=project.sprites;
- project.title='Последний сигнал';project.sceneTitle='Перевал · после бури';
+ project.title='Последний сигнал';project.cover=coastalArt('signal');project.sceneTitle='Перевал · после бури';
  project.space=worldSettings({mission:'signal',eye:[3.6,7.4,9],look:[0,6,-6],sky:'#c78fa8'});
  const add=(name,x,y,z,scale,color,role,shape='box')=>{
   const a=primitive(shape,name,x,y,z,scale,color);list.push(a);

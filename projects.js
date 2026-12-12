@@ -25,6 +25,10 @@ function templatesDialog(){
     const card=actionButton('',()=>{$('dialog').close();openProject(build())},'template-card',glyph);
     const name=document.createElement('b');name.textContent=title;
     const desc=document.createElement('span');desc.textContent=description;
+    if(['Последний маяк','Последний сигнал','Полярный курьер','FPV · Квартал'].includes(title)){
+       const cover=document.createElement('img');cover.src=title==='Полярный курьер'?polarArt('cover'):title==='FPV · Квартал'?polarArt('race'):coastalArt(title==='Последний маяк'?'cover':'signal');cover.alt='';cover.style.cssText='width:100%;aspect-ratio:16/7;object-fit:cover;border-radius:8px';
+       card.replaceChildren(cover);
+     }
     card.append(name,desc);grid.append(card);
   }
   body.append(grid);
