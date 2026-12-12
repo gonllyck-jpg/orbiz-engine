@@ -54,8 +54,10 @@ function lastSignal(){
  }
  project.sprites=list.filter(a=>!['Арка','Опора'].includes(a.name));
  const start=list.length;
- add('Почта',0,2.5,6,[8,5,9],'#405579');
- add('Снег на крыше',0,4.96,6,[8.25,.08,9.25],'#dceaff');
+ // Keep the walkable surface at y=5 and end the building at the snow base.
+ const roof=5,snow=.08;
+ add('Почта',0,(roof-snow)/2,6,[8,roof-snow,9],'#405579');
+ add('Снег на крыше',0,roof-snow/2,6,[8.25,snow,9.25],'#dceaff');
  for(let k=0;k<12;k++){
   const h=14+(k*17)%19;
   add('Снежный хребет',k*9-49,h/2-2,-44-k%3*6,[24,h,27],k%2?'#525781':'#71638c','ridge');

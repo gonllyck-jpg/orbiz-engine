@@ -499,7 +499,18 @@ class WorldStage{
  this.fx=fx;this.postCamera=this.camera;if(fx!=='none'){this.composer=new EffectComposer(this.renderer);
  this.composer.addPass(fx==='ssao'?new SSAOPass(this.scene,this.camera,w,h):new RenderPass(this.scene,this.camera));
  if(fx==='bloom')this.composer.addPass(new UnrealBloomPass(new T.Vector2(w,h),.23,.25,1.05));this.composer.addPass(new OutputPass());}}
- this.renderAvatars(dt,playing,paused);if(playing)this.finishRound(paused?0:dt);this.renderColliders();if(playing)this.batchStatics();if(this.composer)this.composer.render();else this.renderer.render(this.scene,this.camera);
+ this.renderAvatars(dt,playing,paused);if(playing)this.finishRound(paused?0:dt);this.renderColliders();if(playing)this.batchStatics();
+ // Match the camera's fixed-step interpolation only during rendering.
+ const pilot=this.player,root=pilot?.root;
+ const smooth=playing&&!paused&&pilot?.config.role==='pilot'&&pilot===this.target&&
+  root.visible&&root.parent===this.scene&&this.previousTarget&&root.position.distanceToSquared(this.previousTarget)<1;
+ if(smooth){
+  this.pilotPosition??=v();
+  this.pilotPosition.copy(root.position);
+  root.position.lerp(this.previousTarget,1-this.acc*60);
+ }
+ try{if(this.composer)this.composer.render();else this.renderer.render(this.scene,this.camera)}
+ finally{if(smooth){root.position.copy(this.pilotPosition);root.updateMatrixWorld(true)}}
  }
 }
 WorldStage.prototype.dropPoint=function(clientX,clientY){const rect=this.canvas.getBoundingClientRect();this.ray.setFromCamera(new T.Vector2((clientX-rect.left)/rect.width*2-1,1-(clientY-rect.top)/rect.height*2),this.camera);return this.ray.ray.intersectPlane(new T.Plane(v(0,1,0),0),v())||v()};
