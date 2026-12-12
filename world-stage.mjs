@@ -399,7 +399,7 @@ class WorldStage{
       hand.position.z=-.19;arm.add(hand);this.hands.add(arm);
      }
     }
-    this.camera.add(this.hands);this.hands.visible=true;this.hands.position.y=Math.sin(phase)*amount*.009;
+    if(this.hands.parent!==this.camera)this.camera.add(this.hands);this.hands.visible=true;this.hands.position.y=Math.sin(phase)*amount*.009;
    }
   }
   for(const n of this.nodes.values()){

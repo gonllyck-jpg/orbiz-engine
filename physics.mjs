@@ -20,3 +20,22 @@ tick(30);let y=n.a.y/12;stage.keys.add('KeyW');stage.keys.add('Space');tick(21);
 stage.keys.delete('Space');stage.keys.add('KeyD');tick(120);
 console.log({y,apex,land:n.a.y/12,x:n.a.x/12,z:n.a.modelDepth/12});
 if(apex<1.4||n.a.y/12>1.1||n.a.x/12<2||n.a.modelDepth/12<-.14)process.exitCode=1;
+function placePilot(x,z){
+ stage.keys.clear();n.root.position.set(x,1,z);n.body.setTranslation(n.root.position,true);
+ n.body.setLinvel({x:0,y:0,z:0},true);tick(20);
+}
+add('corner',8,2,2,[.5,5,6]);
+stage.keys.add('Space');tick(100);
+console.log('corner',n.root.position.toArray());
+if(n.root.position.y>1.1||n.root.position.x>7.5)process.exitCode=1;
+add('step',2,.06,6,[2,.12,3]);
+placePilot(0,6);stage.keys.add('KeyD');tick(30);
+console.log('step',n.root.position.toArray());
+if(n.root.position.x<1.5||n.root.position.y<.98)process.exitCode=1;
+const ramp=add('ramp',2,.35,10,[5,.15,3]);
+ramp.root.rotation.z=.18;stage.makeBody(ramp,"fixed");
+placePilot(-1.5,10);stage.keys.add('KeyD');tick(58);
+console.log('ramp',n.root.position.toArray());
+if(n.root.position.x<2||n.root.position.y<1.32)process.exitCode=1;
+stage.keys.clear();tick(120);
+console.log('idle on slope',n.root.position.toArray());

@@ -123,7 +123,7 @@ function wireWorld(){
 }
 function stageInfo(view){
  const info=$('flightStatus'),help=$('gameHelp');
- const retry=$('roundRetry');retry.hidden=true;
+ const retry=$('roundRetry');if(view?.mission!=='escape'||!view.playing||runtime.variables.get('Раунд')!==-1)retry.hidden=true;
  if(view?.mission==='escape'&&view.playing){
   help.hidden=false;help.querySelector('p').textContent='WASD — бег · Shift — спринт · Пробел — прыжок · V — вид. Скройтесь за стеной и смените выход.';
   const vars=runtime.variables;
@@ -134,7 +134,7 @@ function stageInfo(view){
     try{localStorage.setItem('orbiz-escape-best',String(vars.get('Рекорд')))}catch{}
    }
    retry.hidden=!(view.lossAge>=.9);
-   retry.onclick=()=>$('run').click();
+   retry.onclick??=()=>$('run').click();
    info.textContent=retry.hidden?'Раунд окончен':'Время '+vars.get('Секунды')+' с · Рекорд '+vars.get('Рекорд')+' с';
   }else {view.savedResult=false;info.textContent=vars.get('Раунд')===1?(view.spotted?'Замечен':'Скрылся'):'Приготовьтесь'}
   return;

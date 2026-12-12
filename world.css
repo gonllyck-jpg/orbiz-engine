@@ -142,7 +142,14 @@
 #gameFrame .watch span{white-space:normal;overflow-wrap:anywhere;overflow:visible;max-width:100%}
 #gameFrame[data-hud=large] :is(.watch,#flightStatus){font-size:17px}
 #gameFrame[data-hud=off] :is(#watchers,#flightStatus){display:none}
-#watchers:not(:empty)+#flightStatus{top:auto;bottom:10px}
+#hudStack{position:absolute;inset:8px 8px auto auto;display:grid;justify-items:end;gap:4px;max-width:45%;max-height:44%;z-index:4;pointer-events:none}
+#gameFrame #hudStack #watchers,#gameFrame #hudStack #flightStatus{position:static;inset:auto;max-width:100%;min-width:0;max-height:none;box-sizing:border-box}
+#gameFrame #hudStack #watchers{width:auto;overflow:auto;pointer-events:auto}
+#gameFrame #hudStack #watchers:empty{display:none}
+#gameFrame #hudStack #flightStatus{max-height:36vh;overflow:auto;pointer-events:auto}
+#gameFrame #hudStack .watch{box-sizing:border-box}
+#gameFrame #gameHelp{max-height:36%;overflow:auto}
+@media(max-width:700px){#gameFrame #hudStack :is(.watch,#flightStatus){font-size:11px;padding:3px 6px}#fullscreenDebug{max-width:46%}}
 #workspace :is(.panel,.script-panel){box-shadow:none;border-radius:9px}
 #workspace :is(.panel-title,.asset-label){font-weight:600;letter-spacing:normal}
 #workspace .primary{background:#1267c2;color:white}
@@ -155,3 +162,4 @@
 .stage-wrap.clean-game:is(:fullscreen,.large-window) #exitCleanPlay{display:block;position:absolute;z-index:5;inset:8px auto auto 8px;opacity:.72}
 .stage-wrap.large-window .speech{font-size:clamp(15px,2.4vmin,30px)}
 #gameFrame #watchers .watch{width:fit-content;max-width:100%}
+html:has(.stage-wrap.large-window),body:has(.stage-wrap.large-window){overflow:hidden}
