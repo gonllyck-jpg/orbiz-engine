@@ -320,6 +320,18 @@ class WorldStage{
   }
   return null
  }
+ layoutBounds(id,axis){
+  const root=this.nodes.get(id)?.root;
+  if(!root?.parent)return;
+  root.updateWorldMatrix(true,true);
+  const box=new T.Box3().setFromObject(root);
+  if(box.isEmpty()||!root.parent.matrixWorld.determinant())return;
+  const min=box.min[axis],max=box.max[axis],origin=root.getWorldPosition(v());
+  return {min,max,center:(min+max)/2,width:max-min,shift(delta){
+   const point=origin.clone();point[axis]+=delta;
+   return root.parent.worldToLocal(point).toArray()
+  }}
+ }
  frameObjects(ids,direction){
   const box=new T.Box3();
   for(const id of ids){

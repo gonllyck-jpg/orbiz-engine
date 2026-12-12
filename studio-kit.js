@@ -12,6 +12,14 @@ const sceneKits=(()=>{
   'Скамейка':[box('Сиденье',0,.51,0,2.4,.14,.7,wood),box('Спинка',0,.9,-.3,2.4,.55,.13,wood),...sides(k=>[box('Ножка',k*.86,.22,0,.18,.44,.64,dark)])],
   'Фонарь':[box('Цоколь',0,.2,0,.55,.4,.55,dark,'cylinder'),box('Стойка',0,1.55,0,.16,2.4,.16,dark,'cylinder'),box('Плафон',0,3,0,.62,.56,.62,'#ffc864','sphere'),box('Крышка',0,3.3,0,.74,.1,.74,teal,'cylinder')],
   'Сосна':[box('Ствол',0,.7,0,.42,1.4,.42,wood,'cylinder'),...Array.from({length:3},(_,i)=>box('Крона',0,1.65+i*.73,0,2.2-i*.54,1.6,2.2-i*.54,['#166258','#259272','#57ba88'][i],'sphere'))],
+  'Стол':[box('Столешница',0,.82,0,2,.12,1,wood),...sides(k=>sides(j=>[box('Ножка',k*.84,.38,j*.36,.12,.76,.12,dark)]))],
+  'Стул':[box('Сиденье',0,.46,0,.52,.08,.54,teal),box('Спинка',0,.73,-.24,.52,.48,.08,teal),...sides(k=>sides(j=>[box('Ножка',k*.2,.21,j*.2,.07,.42,.07,wood)]))],
+  'Ворота':[...sides(k=>[box('Опора',k*2,1.8,0,.42,3.6,.5,dark),box('Фундамент',k*2,.24,0,.7,.48,.7,stone)]),box('Верхняя балка',0,3.6,0,5,.3,.65,teal),box('Карниз',0,3.82,0,5.4,.15,.82,light)],
+  'Оконная стена':[...sides(k=>[box('Простенок',k*1.5,1.5,0,1,3,.32,light)]),box('Низ стены',0,.5,0,2,1,.32,light),box('Верх стены',0,2.7,0,2,.6,.32,light),box('Подоконник',0,1,0,2.2,.09,.55,wood)],
+  'Дверная стена':[...sides(k=>[box('Стена',k*1.35,1.5,0,1.3,3,.32,light)]),box('Перемычка',0,2.7,0,1.4,.6,.32,light)],
+  'Клумба':[box('Земля',0,.15,0,2,.3,.8,wood),...sides(k=>[box('Бордюр',0,.2,k*.45,2.2,.4,.1,stone),box('Торец',k*1.05,.2,0,.1,.4,.8,stone)]),...[-.64,0,.64].map((x,i)=>box('Куст',x,.48,0,.68,.56,.64,['#33896e','#78ad51','#36816b'][i],'sphere'))],
+  'Указатель':[box('Стойка',0,1,0,.14,2,.14,wood),box('Щит',0,1.68,.12,1.6,.55,.1,teal),box('Полоса',0,1.68,.18,1.25,.07,.02,light)],
+  'Тумба':[box('Корпус',0,.45,0,1,.9,.6,wood),box('Крышка',0,.95,0,1.1,.1,.7,light),...sides(k=>[box('Ящик',0,.45+k*.21,.92*.35,.92,.37,.06,light),box('Ручка',0,.45+k*.21,.39,.27,.055,.08,dark)])],
   'Колонна':[box('База',0,.16,0,1.15,.32,1.15,stone),box('Колонна',0,1.64,0,.78,2.64,.78,'#cfdae4','cylinder'),box('Капитель',0,3.12,0,1.15,.32,1.15,stone)]
  }
 })();
@@ -146,6 +154,40 @@ function cameraMenu(){
   row.append('Ракурс '+n,recall,actionButton(filled?'Обновить':'Сохранить',()=>{cameraKit(n,true);cameraMenu()}));body.append(row)
  }
 }
+function layoutKit(){
+ const roots=topWorldSelection(activeWorldSelection()),body=dialog('Выровнять и распределить');
+ if(roots.length<2)return note(body,'Выберите несколько объектов в иерархии с Ctrl или Shift.');
+ note(body,'Выбрано объектов — '+roots.length+'. Группы перемещаются целиком. Края и центр считаются по общим габаритам в мировых осях.');
+ const axis=fieldRow(body,'Ось',selectField({x:'X · ширина',y:'Y · высота',z:'Z · глубина'},'x'));
+ const mode=fieldRow(body,'Действие',selectField({min:'По нижней границе (−)',center:'По центру',max:'По верхней границе (+)',gap:'Равные промежутки',step:'Равный шаг центров'},'center'));
+ const info=document.createElement('p');info.role='status';body.append(info);
+ const apply=actionButton('Применить',()=>{
+  const view=editorView();if(!view)return toast('Нужен WebGL 2');
+  const rows=roots.map(a=>({a,b:view.layoutBounds(a.id,axis.value)}));
+  if(rows.some(r=>!r.b))return toast('Проверьте выделение на пустые группы');
+  rows.sort((a,b)=>a.b.center-b.b.center);
+  const low=Math.min(...rows.map(r=>r.b.min)),high=Math.max(...rows.map(r=>r.b.max));
+  const first=rows[0].b,last=rows.at(-1).b;
+  const gap=(last.max-first.min-rows.reduce((s,r)=>s+r.b.width,0))/(rows.length-1);
+  if(mode.value==='gap'&&gap< -1e-6)return toast('Раздвиньте крайние объекты — места недостаточно');
+  let edge=first.min;
+  const edits=rows.map(({a,b},i)=>{
+   const delta={min:low-b.min,max:high-b.max,center:(low+high)/2-b.center,
+    gap:edge-b.min,step:first.center+i*(last.center-first.center)/(rows.length-1)-b.center}[mode.value];
+   edge+=b.width+gap;
+   return [a,b.shift(delta),delta]
+  }).filter(([, ,delta])=>Math.abs(delta)>1e-7);
+  if(!edits.length)return toast('Объекты уже выровнены');
+  if(edits.some(([,pos])=>pos.some(n=>!Number.isFinite(n)||Math.abs(n)>10000)))return toast('За пределами сцены');
+  before();for(const [a,pos] of edits)[a.x,a.y,a.modelDepth]=pos.map(n=>n*12);
+  $('dialog').close();changed()
+ },'primary');
+ mode.onchange=()=>{
+  const distribute=['gap','step'].includes(mode.value);
+  apply.disabled=distribute&&roots.length<3;
+  info.textContent=apply.disabled?'Нужно минимум три объекта':distribute?'Два крайних центра останутся на месте.':'Ctrl + Z отменит всё перемещение.'
+ };mode.onchange();body.append(apply)
+}
 function arrayMenu(){
  const body=dialog('Ряд копий'),roots=topWorldSelection(activeWorldSelection());
  if(!roots.length)return note(body,'Сначала выберите объект.');
@@ -189,7 +231,7 @@ function kitCommands(){
  const groups=[];
  if(world){
   groups.push(['Сборка',[
-   ['Готовые конструкции',kitMenu,'8 наборов'],['Парк у реки',()=>openProject(kitPark()),'Пример 3D'],['Добавить объект',shapeMenu],['Привязка и оси',gridMenu,'Y'],
+   ['Готовые конструкции',kitMenu,Object.keys(sceneKits).length+' наборов'],['Выровнять и распределить',layoutKit,'XYZ'],['Парк у реки',()=>openProject(kitPark()),'Пример 3D'],['Добавить объект',shapeMenu],['Привязка и оси',gridMenu,'Y'],
    ...(a?[['Поставить на поверхность',floorKit,'End'],['Ряд копий',arrayMenu],['Дублировать',()=>duplicateWorld(activeWorldSelection()),'Ctrl + D']]:[])
   ]],['Камера',[
    ['Фокус на выделении',()=>focusKit(),'F'],['Ракурсы камеры',cameraMenu,'1 – 3'],
