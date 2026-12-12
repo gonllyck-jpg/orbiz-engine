@@ -105,8 +105,8 @@
     button.setAttribute('aria-pressed', String(enabled));
     button.title = (enabled ? 'Выключить' : 'Включить') + ' новогоднюю тему';
   }
-  let saved = true;
-  try { saved = localStorage.getItem(key) !== 'off'; } catch {}
+  let saved = false;
+  try { saved = localStorage.getItem(key) === 'on'; } catch {}
   show(saved);
   button.onclick = () => {
     const enabled = button.getAttribute('aria-pressed') !== 'true';

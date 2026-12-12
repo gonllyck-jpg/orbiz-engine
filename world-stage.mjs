@@ -57,18 +57,44 @@ class WorldStage{
  }
  bind(){
  const c=this.canvas;
+ let box;
+ const clear=()=>{box?.el.remove();box=null};
+ c.addEventListener('pointerdown',e=>{
+  if(this.playing||!e.shiftKey||e.button!==0)return;
+  e.stopImmediatePropagation();c.focus();c.setPointerCapture(e.pointerId);
+  const el=document.createElement('div');el.style.cssText='position:fixed;pointer-events:none;border:1px solid #47baff;background:#47baff20;z-index:20';
+  c.parentElement.append(el);box={el,x:e.clientX,y:e.clientY};this.pointer=[box.x,box.y];this.wasHandle=false;
+ },true);
+ c.addEventListener('pointermove',e=>{
+  if(!box)return;
+  Object.assign(box.el.style,{left:Math.min(box.x,e.clientX)+'px',top:Math.min(box.y,e.clientY)+'px',width:Math.abs(box.x-e.clientX)+'px',height:Math.abs(box.y-e.clientY)+'px'});
+ },true);
+ c.addEventListener('pointercancel',clear);
+ c.addEventListener('pointerup',e=>{
+  if(!box)return;
+  const {x,y}=box;clear();
+  if(Math.hypot(e.clientX-x,e.clientY)<=4)return;
+  e.stopImmediatePropagation();
+  const r=c.getBoundingClientRect(),ids=[];
+  for(const [id,n] of this.nodes){
+   const point=n.root.getWorldPosition(v()).project(this.camera);
+   const px=r.left+(point.x+1)*r.width/2,py=r.top+(1-point.y)*r.height/2;
+   if(n.root.visible&&Math.abs(point.z)<=1&&(px-x)*(px-e.clientX)<=0&&(py-y)*(py-e.clientY)<=0)ids.push(id);
+  }
+  this.ui.selectMany(ids);
+ },true);
  c.addEventListener('pointerdown',e=>{c.focus({preventScroll:true});this.pointer=[e.clientX,e.clientY];this.wasHandle=!!this.gizmo.axis;
  if(this.playing&&this.mode!=='free'&&e.button===0)this.capturePointer()});
  c.addEventListener('pointerup',e=>{if(this.wasHandle||!this.pointer||Math.hypot(e.clientX-this.pointer[0],e.clientY-this.pointer[1])>4)return;
  const rect=c.getBoundingClientRect();this.ray.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2),this.camera);
  const hit=this.ray.intersectObjects([...this.nodes.values()].map(n=>n.root),true)[0];let o=hit?.object;
- while(o&&!o.userData.actor)o=o.parent;if(o)this.ui.select(o.userData.actor,this.playing);else if(this.playing)this.ui.select(null,true)});
+ while(o&&!o.userData.actor)o=o.parent;if(o)this.ui.select(o.userData.actor,this.playing,e.shiftKey);else if(this.playing)this.ui.select(null,true)});
  document.addEventListener('mousemove',e=>{if(document.pointerLockElement===c)this.lookWithMouse(e)});
  c.addEventListener('pointermove',e=>{if(this.playing&&this.mode!=='free'&&document.pointerLockElement!==c&&e.buttons===1&&e.pointerType==='mouse')this.lookWithMouse(e)});
  c.addEventListener('wheel',e=>{if(this.playing&&this.mode==='third'){this.distance=T.MathUtils.clamp(this.distance+Math.sign(e.deltaY),1,60);e.preventDefault()}},{passive:false});
  for(const type of ['keydown','keyup'])document.addEventListener(type,e=>{if(type==='keyup'){this.keys.delete(e.code);return}
  if(e.target.matches('input,select,textarea')||e.target.closest('dialog')||document.querySelector('dialog[open]')||e.repeat&&!this.keys.has(e.code))return;
- if(this.playing&&this.flight&&!e.repeat)this.flight.key(e.code);
+ if(this.playing&&!this.ui.paused()&&this.flight&&!e.repeat)this.flight.key(e.code);
  if(this.flight?.active&&['KeyW','KeyS','KeyA','KeyD','Space'].includes(e.code))e.preventDefault();
  this.keys.add(e.code)});
  window.addEventListener('blur',()=>this.keys.clear());
@@ -129,7 +155,13 @@ class WorldStage{
  }
  if(n.config.role==='resident'||n.config.role==='pilot'){
   const head=new T.Mesh(new T.SphereGeometry(.38,16,12),new T.MeshStandardMaterial({color:'#e4ae82'}));
-  head.position.y=.43;head.scale.y=.45;root.add(head);
+  head.position.y=.39;head.scale.y=.45;root.add(head);
+  n.mesh.scale.set(.86,.55,.86);n.mesh.position.y=.045;
+  n.limbs=[];
+  for(const side of [-1,1])for(const leg of [false,true]){
+   const limb=new T.Mesh(new T.BoxGeometry(.23,leg?.35:.31,.28),new T.MeshStandardMaterial({color:leg?'#263751':n.config.color}));
+   limb.position.set(side*(leg?.17:.52),leg?-.32:0,0);root.add(limb);n.limbs.push(limb);
+  }
  }
  if(n.config.role==='drone'){
   for(const x of [-.54,.54])for(const z of [-.62,.62]){
@@ -308,12 +340,28 @@ class WorldStage{
   chase.replan=0;chase.velocity=v();return chase.velocity;
  }
  renderAvatars(dt,playing,paused){
+  if(this.hands)this.hands.visible=false;
   if(!playing)return;
   const player=this.player,target=this.target;
   const first=this.mode==='first'&&player&&target===player;
   const velocity=player?.body?.linvel(),speed=velocity?Math.hypot(velocity.x,velocity.z):0;
   if(!paused){this.walkPhase=(this.walkPhase||0)+dt*Math.min(15,4+speed*1.3);this.walkWeight=T.MathUtils.lerp(this.walkWeight||0,Math.min(1,speed/5),Math.min(1,dt*10))}
   const amount=this.walkWeight||0,phase=this.walkPhase||0;
+  if(player?.limbs){
+   player.limbs.forEach((limb,i)=>limb.rotation.x=Math.sin(phase)*amount*.7*[1,-1,-1,1][i]);
+   if(first){
+    if(!this.hands){
+     this.hands=new T.Group();
+     for(const side of [-1,1]){
+      const arm=new T.Mesh(new T.BoxGeometry(.095,.09,.31),new T.MeshStandardMaterial({color:'#237c89'}));
+      arm.position.set(side*.206,-.177,-.36);arm.rotation.y=side*.28;
+      const hand=new T.Mesh(new T.BoxGeometry(.09,.085,.09),new T.MeshStandardMaterial({color:'#e4ae82'}));
+      hand.position.z=-.19;arm.add(hand);this.hands.add(arm);
+     }
+    }
+    this.camera.add(this.hands);this.hands.visible=true;this.hands.position.y=Math.sin(phase)*amount*.009;
+   }
+  }
   for(const n of this.nodes.values()){
    if(n.config.cameraHands){n.root.visible=!!first&&n.a.visible;n.root.position.set(Math.sin(phase*.5)*.021*amount,Math.sin(phase)*.016*amount,0);n.root.rotation.set(0,0,Math.sin(phase*.5)*.022*amount);continue}
    if(!n.config.skin)continue;

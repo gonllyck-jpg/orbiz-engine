@@ -10,7 +10,10 @@ function optionsRow(parent,label,options,value,apply){
  select.onchange=()=>apply(select.value);parent.append(row);return select;
 }
 function graphicsDialog(){
- const body=dialog('Качество графики');const settings=[
+ const body=dialog('Графика и HUD');
+ optionsRow(body,'Индикаторы проекта',{normal:'Обычные',large:'Крупные',off:'Скрыть'},p.hud||'normal',value=>{before();p.hud=value;persist()});
+ const field=document.createElement('input');field.className='dialog-input';field.placeholder='Все переменные или имена через запятую';field.value=p.hudNames||'';
+ field.onchange=()=>{before();p.hudNames=field.value.slice(0,512);persist()};body.append('Показывать из отслеживаемых',field);const settings=[
  ['quality','Разрешение и тени',{low:'Низкое',medium:'Среднее',high:'Высокое',ultra:'Ультра'}],
  ['filter','Фильтрация 2D',{auto:'Пиксель-арт и обычные изображения',pixel:'Пиксельная',smooth:'Плавная'}],
  ['fps','Ограничение FPS',{0:'Частота экрана',30:'30',60:'60',120:'120',144:'144',240:'240'}],
@@ -26,7 +29,7 @@ function worldCommit(id,position,angles,scale){
 }
 function ensureWorld(){
  if(!nativeWorld()||worldError)return null;
- try{if(!worldView)worldView=new OrbizWorld($('worldCanvas'),{before,round:()=>runtime.variables?.get('Раунд'),clock:()=>runtime.timerSeconds(),savePose:(eye,look)=>{if(nativeWorld()&&!runtime.active){Object.assign(p.space,{eye,look});persist()}},commit:worldCommit,select:worldSelect,defaults:shape=>worldObject({shape}),error:msg=>toast(msg,4500)});
+ try{if(!worldView)worldView=new OrbizWorld($('worldCanvas'),{before,paused:()=>runtime.paused,round:()=>runtime.variables?.get('Раунд'),clock:()=>runtime.timerSeconds(),savePose:(eye,look)=>{if(nativeWorld()&&!runtime.active){Object.assign(p.space,{eye,look});persist()}},commit:worldCommit,select:worldSelect,selectMany:ids=>{pickedWorld.clear();for(const id of ids.slice(1))pickedWorld.add(id);worldSelect(ids[0],false,true)},defaults:shape=>worldObject({shape}),error:msg=>toast(msg,4500)});
  if(lastWorldProject!==p.id||lastWorldScene!==runtime.sceneKey||(!runtime.active&&worldView.playing)){
  worldView.reset(p.space);lastWorldProject=p.id;lastWorldScene=runtime.sceneKey}
  if(runtime.active&&!worldView.playing){worldView.sync(runtime.actors,p.customAssets);worldView.start()}return worldView;
@@ -135,7 +138,7 @@ function drawDisplay(t){
  if(!runtime.paused)artFrame=Math.floor(t/16.667);const settings=displaySettings();
  if(nativeWorld()){
   const view=ensureWorld();view?.draw(dt,runtime.active,runtime.paused,runtime.actors,p.customAssets,settings,selected);
-  stageInfo(view);const targets=$('worldTargets');const label=runtime.active&&view?.player?'Игрок: '+view.player.a.name+(view.target?' · Камера: '+view.target.a.name:''):'';
+  renderWatchers();stageInfo(view);const targets=$('worldTargets');const label=runtime.active&&view?.player?'Игрок: '+view.player.a.name+(view.target?' · Камера: '+view.target.a.name:''):'';
   if(targets.textContent!==label)targets.textContent=label;return
  }
  stageInfo(null);const c=$('stage'),w=Math.max(1,Math.round(c.clientWidth*settings.ratio)),h=Math.max(1,Math.round(c.clientHeight*settings.ratio));
@@ -168,14 +171,32 @@ function groupWorld(){
  }
  p.sprites.push(group);pickedWorld.clear();pickedWorld.add(group.id);selected=group.id;changed();
 }
-function duplicateWorld(objects){
+let worldClipboard;
+function worldShortcut(e,mod){
+ if(runtime.active||!nativeWorld()||document.body.dataset.worldTab!=='scene'||e.altKey||e.target.closest('.script-panel'))return false;
+ if(!mod&&e.code==='KeyR'){
+  $('worldGizmo').value='rotate';worldView?.gizmo.setMode('rotate');return true;
+ }
+ if(mod&&e.code==='KeyC'){
+  const roots=topWorldSelection(activeWorldSelection());
+  if(!roots.length)return false;
+  worldClipboard=structuredClone({project:p.id,scene:p.sceneKey,source:p.sprites,roots});
+  toast('Скопировано объектов: '+roots.length);return true;
+ }
+ if(mod&&e.code==='KeyV'&&worldClipboard?.project===p.id&&worldClipboard.scene===p.sceneKey){
+  duplicateWorld(worldClipboard.roots,worldClipboard.source,true);return true;
+ }
+ return false;
+}
+function duplicateWorld(objects,source=p.sprites,paste=false){
  const roots=topWorldSelection(objects),rootIds=new Set(roots.map(a=>a.id));
  if(!roots.length)return;
  const ids=new Map();
- function collect(a){if(ids.has(a.id))return;ids.set(a.id,uid());for(const child of p.sprites.filter(s=>s.world?.parent===a.id))collect(child)}
- roots.forEach(collect);if(p.sprites.length+ids.size>100){toast('На сцене поместится не больше 100 объектов');return}
+ function collect(a){if(ids.has(a.id))return;ids.set(a.id,uid());for(const child of source.filter(s=>s.world?.parent===a.id))collect(child)}
+ const grouped=paste&&roots.length>1&&roots.every(a=>a.world?.parent===roots[0].world?.parent);
+ roots.forEach(collect);if(p.sprites.length+ids.size+Number(grouped)>100){toast('На сцене поместится не больше 100 объектов');return}
  before();const copies=[];
- for(const a of p.sprites.filter(s=>ids.has(s.id))){
+ for(const a of source.filter(s=>ids.has(s.id))){
   const next=structuredClone(a);next.id=ids.get(a.id);
   if(rootIds.has(a.id)){next.name=(a.name.slice(0,23)+' копия');next.x+=12}
   if(next.world?.parent&&ids.has(next.world.parent))next.world.parent=ids.get(next.world.parent);
@@ -185,10 +206,17 @@ function duplicateWorld(objects){
    visitBlocks(list,b=>{if(typeof b.params.target==='string'){const target=b.params.target;
     if(target.startsWith('@id:')&&ids.has(target.slice(4)))b.params.target='@id:'+ids.get(target.slice(4));
     else if(['chase3','flyChase','contact3','near3'].includes(b.type)){
-     const matches=p.sprites.filter(s=>s.name===target);if(matches.length===1&&ids.has(matches[0].id))b.params.target='@id:'+ids.get(matches[0].id);
+     const matches=source.filter(s=>s.name===target);if(matches.length===1&&ids.has(matches[0].id))b.params.target='@id:'+ids.get(matches[0].id);
     }
    }});
   });copies.push(next);
  }
- p.sprites.push(...copies);pickedWorld.clear();selected=ids.get(roots[0].id);pickedWorld.add(selected);changed();
+ p.sprites.push(...copies);pickedWorld.clear();selected=ids.get(roots[0].id);if(grouped){
+  const center=key=>roots.reduce((sum,a)=>sum+(a[key]||0),0)/roots.length;
+  const g=primitive('group','Копия группы',center('x')/12+1,center('y')/12,center('modelDepth')/12,[1,1,1],'#729eae');
+  g.world.body='off';g.world.parent=roots[0].world?.parent||'';
+  for(const a of roots){const b=copies.find(s=>s.id===ids.get(a.id));b.world??=worldObject({shape:modelAsset(b.asset)?'model':'box'});b.world.parent=g.id;b.x-=g.x;b.y-=g.y;b.modelDepth-=g.modelDepth}
+  p.sprites.push(g);selected=g.id;
+ }
+ pickedWorld.add(selected);changed();
 }

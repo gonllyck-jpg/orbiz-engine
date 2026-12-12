@@ -56,7 +56,13 @@ function renderStageState(){if(!runtime.background)return;
   const {x,y}=stagePoint(a);
   return '<span class="speech" style="left:'+limit((240+x)/4.8,14,86)+'%;top:'+limit((135-y-76*stageSize(a)/100)/2.7,18,93)+'%">'+esc(a.speech)+'</span>';
  }).join('');
- const watched=[...runtime.watch.values()].map(({name,actorId})=>{
+ renderWatchers();
+ if(speech!==speechState){$('speechLayer').innerHTML=speech;speechState=speech}
+}
+function renderWatchers(){
+ const names=(p.hudNames||'').split(',').map(s=>s.trim()).filter(Boolean);
+ $('gameFrame').dataset.hud=p.hud||'normal';
+ const watched=[...runtime.watch.values()].filter(w=>!names.length||names.includes(w.name)).map(({name,actorId})=>{
   const sprite=actorId&&runtime.actors.find(s=>s.id===actorId);
   const value=sprite?sprite.locals.get(name):runtime.variables?.get(name);
   const label=sprite?sprite.name+' · '+name:name;
@@ -64,7 +70,6 @@ function renderStageState(){if(!runtime.background)return;
   return '<span class="watch" title="'+esc(label+' = '+text)+'"><span class="watch-name">'+esc(label)+'</span><span class="watch-divider"> = </span><span class="watch-value">'+esc(text)+'</span></span>';
  }).join('');
  if($('watchers').innerHTML!==watched)$('watchers').innerHTML=watched;
- if(speech!==speechState){$('speechLayer').innerHTML=speech;speechState=speech}
 }
 let lastTick=0;
 function drawActor(ctx,a){
@@ -127,7 +132,14 @@ function renderLibrary(){const bar=$('libraryTabs');bar.innerHTML='';if(nativeWo
  $('manageLibrary').hidden=libraryTab==='sounds';
  $('drawAsset').hidden=libraryTab==='sounds'||nativeWorld();$('uploadAsset').hidden=nativeWorld()&&libraryTab!=='sounds';
  if(libraryTab==='sounds'){renderSoundLibrary();return}
- const grid=$('libraryCards'),used=inProject?usedProjectAssets():null;grid.innerHTML='';assets(libraryTab,inProject?p.customAssets:[]).filter(v=>(!nativeWorld()||v.glb)&&(!used||used.has(v.id))&&!p.removedAssets.includes(v.id)).forEach(v=>{const box=document.createElement('div');box.className='asset-box';const b=document.createElement('button');b.className='asset-card'+(libraryTab==='backgrounds'&&v.id===p.background?' current':'');const kind=libraryTab;b.oncontextmenu=e=>{e.preventDefault();contextMenu(e,[['check',kind==='backgrounds'?'Выбрать фон':'Добавить на сцену',()=>b.click()],['trash','Удалить из библиотеки',()=>removeAsset(v,kind)]],b)};if(kind==='backgrounds')b.setAttribute('aria-pressed',String(v.id===p.background));if(modelAsset(v.id)){b.draggable=true;b.ondragstart=e=>e.dataTransfer.setData('application/x-orbiz-model',v.id)}b.title=(libraryTab==='backgrounds'?'Выбрать фон ':'Добавить на сцену ')+v.name;const field=document.createElement('div');field.className='art-field'+(libraryTab==='backgrounds'?' scenery':'');field.append(thumbnail(v.id,libraryTab,200,92));const label=document.createElement('div');label.className='asset-label';label.textContent=v.name;b.append(field,label);b.onclick=()=>{if(libraryTab!=='backgrounds'&&p.sprites.length>=100){toast('На сцене уже 100 спрайтов');return}before();if(libraryTab==='backgrounds'){p.background=v.id;toast('Выбран фон «'+v.name+'»')}else{const s=sprite(v.id,Math.round((p.sprites.length*68+105)%310-155),-65,p.customAssets);if(nativeWorld()){s.x=0;s.y=6;s.modelDepth=0;s.world=worldObject({shape:'model'})}let n=1;while(p.sprites.some(o=>o.name===s.name))s.name=v.name+' '+(++n);p.sprites.push(s);selected=s.id;activeStack=null;toast(s.name+' на сцене')}changed()};const remove=iconButton('Удалить из библиотеки · '+v.name,'trash',()=>removeAsset(v,libraryTab));remove.className='asset-remove';box.append(b,remove);grid.append(box)});if(!grid.children.length){const empty=document.createElement('p');empty.className='empty-script';empty.textContent=used?'В этом разделе пока нет ассетов проекта.':'Раздел пуст. Ассеты можно восстановить в настройках библиотеки.';grid.append(empty)}
+ const grid=$('libraryCards'),used=inProject?usedProjectAssets():null;grid.innerHTML='';
+ if(nativeWorld())for(const mode of ['third','first'])grid.append(actionButton(mode==='third'?'Герой · со спины':'Герой · от глаз',()=>{
+  if(runtime.active||p.sprites.length>98)return toast('Остановите игру и освободите два места');
+  before();const hero=walkingPilot(mode);hero.modelDepth=0;
+  if(!p.sprites.some(o=>o.world?.body==='fixed'))p.sprites.push(primitive('box','Пол',0,-.25,0,[30,.5,30],'#587480'));
+  p.sprites.push(hero);selected=hero.id;pickedWorld.clear();activeStack=null;changed();
+ },'asset-card','user'));
+ assets(libraryTab,inProject?p.customAssets:[]).filter(v=>(!nativeWorld()||v.glb)&&(!used||used.has(v.id))&&!p.removedAssets.includes(v.id)).forEach(v=>{const box=document.createElement('div');box.className='asset-box';const b=document.createElement('button');b.className='asset-card'+(libraryTab==='backgrounds'&&v.id===p.background?' current':'');const kind=libraryTab;b.oncontextmenu=e=>{e.preventDefault();contextMenu(e,[['check',kind==='backgrounds'?'Выбрать фон':'Добавить на сцену',()=>b.click()],['trash','Удалить из библиотеки',()=>removeAsset(v,kind)]],b)};if(kind==='backgrounds')b.setAttribute('aria-pressed',String(v.id===p.background));if(modelAsset(v.id)){b.draggable=true;b.ondragstart=e=>e.dataTransfer.setData('application/x-orbiz-model',v.id)}b.title=(libraryTab==='backgrounds'?'Выбрать фон ':'Добавить на сцену ')+v.name;const field=document.createElement('div');field.className='art-field'+(libraryTab==='backgrounds'?' scenery':'');field.append(thumbnail(v.id,libraryTab,200,92));const label=document.createElement('div');label.className='asset-label';label.textContent=v.name;b.append(field,label);b.onclick=()=>{if(libraryTab!=='backgrounds'&&p.sprites.length>=100){toast('На сцене уже 100 спрайтов');return}before();if(libraryTab==='backgrounds'){p.background=v.id;toast('Выбран фон «'+v.name+'»')}else{const s=sprite(v.id,Math.round((p.sprites.length*68+105)%310-155),-65,p.customAssets);if(nativeWorld()){s.x=0;s.y=6;s.modelDepth=0;s.world=worldObject({shape:'model'})}let n=1;while(p.sprites.some(o=>o.name===s.name))s.name=v.name+' '+(++n);p.sprites.push(s);selected=s.id;activeStack=null;toast(s.name+' на сцене')}changed()};const remove=iconButton('Удалить из библиотеки · '+v.name,'trash',()=>removeAsset(v,libraryTab));remove.className='asset-remove';box.append(b,remove);grid.append(box)});if(!grid.children.length){const empty=document.createElement('p');empty.className='empty-script';empty.textContent=used?'В этом разделе пока нет ассетов проекта.':'Раздел пуст. Ассеты можно восстановить в настройках библиотеки.';grid.append(empty)}
 }
 function pickSprite(){libraryTab='characters';renderLibrary();$('library').scrollIntoView({behavior:'smooth',block:'nearest'});$('library').classList.add('pick');setTimeout(()=>$('library').classList.remove('pick'),1200);$('libraryCards').querySelector('button')?.focus({preventScroll:true})}
 function renderPalette(){
@@ -362,6 +374,7 @@ $('fileInput').onchange=async e=>{const file=e.target.files[0];e.target.value=''
 $('projectMenu').onclick=()=>menu('Проект',[['folder','Мои проекты',projects],['layers','Выбрать пример',templatesDialog],['monitor','Сцены проекта',sceneDialog],...(p.mode==='3d'&&!p.space?[['monitor','Открыть в трёхмерном пространстве',()=>{before();p.space=worldSettings();changed()}]]:[]),['plus','Новый проект',chooseProjectMode],['pencil','Переименовать',rename],['sliders','Очистить неиспользуемое',cleanProjectMedia],['download','Скачать проект',download],['download','Скачать игру HTML',exportPlayer],['upload','Открыть из файла',()=>$('fileInput').click()]]);
 $('rename').onclick=rename;$('closeDialog').onclick=()=>$('dialog').close();$('dialog').onclick=e=>{if(e.target===$('dialog')){const r=$('dialog').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('dialog').close()}};
 $('addSprite').onclick=pickSprite;$('run').onclick=()=>{runtime.start(p);const stage=$(nativeWorld()?'worldCanvas':'stage');stage.focus({preventScroll:true});if(nativeWorld()&&p.sprites.some(a=>a.world?.pursuit))worldView?.capturePointer()};$('stop').onclick=()=>runtime.reset(p);
+$('viewToggle').onclick=()=>{if(worldView?.playing)worldView.mode=worldView.mode==='first'?'third':'first';else if(nativeWorld()){$('worldProjection').selectedIndex=1-$('worldProjection').selectedIndex;$('worldProjection').dispatchEvent(new Event('change'))}};
 document.querySelectorAll('[data-stage-action]').forEach(button=>button.onclick=()=>$(button.dataset.stageAction).click());
 $('cleanPlay').onclick=()=>openCleanGame();$('exitCleanPlay').onclick=()=>document.fullscreenElement&&document.exitFullscreen();
 async function openCleanGame(){const wrap=$('stageWrap');try{wrap.classList.add('clean-game');await wrap.requestFullscreen();if(!runtime.active)$('run').click()}catch{wrap.classList.remove('clean-game');toast('Полный экран недоступен в этом окне')}}
@@ -375,7 +388,10 @@ wirePaletteDrop();
 document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{const dest=b.dataset.nav;if(dest==='studio')window.scrollTo({top:0,behavior:'smooth'});if(dest==='projects')projects();if(dest==='templates')templatesDialog();if(dest==='help')showTour(0)});
 const keyName=e=>/^Key[A-Z]$|^Digit[0-9]$/.test(e.code)?e.code:e.key;
 document.addEventListener('keydown',e=>{if($('dialog').open||e.target.matches('input,select,textarea'))return;
+ if(e.target.isContentEditable)return;
  const mod=e.ctrlKey||e.metaKey;
+ if(worldShortcut(e,mod)){e.preventDefault();return}
+ if(runtime.active&&nativeWorld()&&mod)return;
  if(mod&&e.code==='KeyA'&&document.activeElement?.id!=='stage'){e.preventDefault();selectAllBlocks();return}
  if(mod&&e.code==='KeyZ'){e.preventDefault();undoRedo(!e.shiftKey);return}
  if(mod&&['KeyC','KeyX','KeyD'].includes(e.code)&&chosen.size){e.preventDefault();if(e.code==='KeyD')duplicateSelection();else{copySelection();if(e.code==='KeyX')deleteSelection()}return}
