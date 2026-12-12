@@ -146,3 +146,4 @@
 #workspace :is(.panel,.script-panel){box-shadow:none;border-radius:9px}
 #workspace :is(.panel-title,.asset-label){font-weight:600;letter-spacing:normal}
 #workspace .primary{background:#1267c2;color:white}
+#roundRetry{position:absolute;z-index:6;left:50%;bottom:16%;transform:translateX(-50%);pointer-events:auto}

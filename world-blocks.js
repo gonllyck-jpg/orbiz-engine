@@ -44,7 +44,7 @@ function worldObject(raw={}){
   metal:bounded(raw.metal,.04,0,1),rough:bounded(raw.rough,.72,0,1)};
 }
 function worldSettings(raw={}){
- const vector=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)?v.map(n=>limit(n,-10000,10000)):null;return {...(raw.mission==='signal'?{mission:'signal'}:{}),eye:vector(raw.eye),look:vector(raw.look),projection:raw.projection==='ortho'?'ortho':'perspective',
+ const vector=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)?v.map(n=>limit(n,-10000,10000)):null;return {...(['signal','escape'].includes(raw.mission)?{mission:raw.mission}:{}),eye:vector(raw.eye),look:vector(raw.look),projection:raw.projection==='ortho'?'ortho':'perspective',
  camera:Object.hasOwn(cameraModes,raw.camera)?raw.camera:'third',
  distance:limit(Number(raw.distance)||7,.5,80),sky:/^#[0-9a-f]{6}$/i.test(raw.sky)?raw.sky:'#b8d9e7'};
 }
