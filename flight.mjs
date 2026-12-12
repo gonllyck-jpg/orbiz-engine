@@ -40,11 +40,6 @@ export class Flight {
    n.mesh.material.emissive.set(lit?'#ffc365':'#000000');
    n.mesh.material.color.set(lit?'#ffe6ae':n.config.color);
   });
-  if(count&&this.radio&&globalThis.speechSynthesis&&globalThis.SpeechSynthesisUtterance){
-   const line=new SpeechSynthesisUtterance(this.radio);
-   line.lang='ru-RU';line.rate=1.06;
-   speechSynthesis.speak(line);
-  }
  }
  key(code){
   const {stage,drone}=this;
