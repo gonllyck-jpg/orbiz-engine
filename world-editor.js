@@ -118,6 +118,14 @@ function wireWorld(){
  canvas.ondrop=async e=>{e.preventDefault();const id=e.dataTransfer.getData('application/x-orbiz-model');if(p.sprites.length>=100||runtime.active)return;const point=worldView.dropPoint(e.clientX,e.clientY);if(!modelAsset(id)){try{const url=new URL(e.dataTransfer.getData('text/uri-list').split('\n').find(l=>l&&!l.startsWith('#')));if(url.origin==='https://gonllyck-jpg.github.io'&&url.pathname.startsWith('/orbiz-engine/')&&url.searchParams.has('library'))await importFromLibrary(url.searchParams.get('library'),point)}catch{}return}
  const s=sprite(id,point.x*12,6,p.customAssets);s.modelDepth=point.z*12;s.world=worldObject({shape:'model'});before();p.sprites.push(s);selected=s.id;changed()};
 }
+function stageInfo(view){
+ const info=$('flightStatus'),help=$('gameHelp');
+ const flying=view?.flight;
+ info.hidden=!flying;
+ if(flying)info.textContent=flying.status;
+ help.hidden=!flying;
+ if(flying)help.querySelector('p').textContent='WASD — движение · E — пульт / пилот · мышь — обзор · пробел / Ctrl — высота · V — вид · R — сброс · T — гонка';
+}
 function drawDisplay(t){
  requestAnimationFrame(drawDisplay);const elapsed=lastTick?Math.min((t-lastTick)/1000,.2):0;lastTick=t;
  pendingTime+=elapsed;while(pendingTime>=1/60){runtime.tick(1/60);pendingTime-=1/60}
@@ -127,10 +135,10 @@ function drawDisplay(t){
  if(!runtime.paused)artFrame=Math.floor(t/16.667);const settings=displaySettings();
  if(nativeWorld()){
   const view=ensureWorld();view?.draw(dt,runtime.active,runtime.paused,runtime.actors,p.customAssets,settings,selected);
-  const targets=$('worldTargets');const label=runtime.active&&view?.player?'Игрок: '+view.player.a.name+(view.target?' · Камера: '+view.target.a.name:''):'';
+  stageInfo(view);const targets=$('worldTargets');const label=runtime.active&&view?.player?'Игрок: '+view.player.a.name+(view.target?' · Камера: '+view.target.a.name:''):'';
   if(targets.textContent!==label)targets.textContent=label;return
  }
- const c=$('stage'),w=Math.max(1,Math.round(c.clientWidth*settings.ratio)),h=Math.max(1,Math.round(c.clientHeight*settings.ratio));
+ stageInfo(null);const c=$('stage'),w=Math.max(1,Math.round(c.clientWidth*settings.ratio)),h=Math.max(1,Math.round(c.clientHeight*settings.ratio));
  if(c.width!==w||c.height!==h){c.width=w;c.height=h}c.style.imageRendering=settings.filter==='pixel'?'pixelated':'auto';
  const ctx=c.getContext('2d');ctx.orbizFilter=settings.filter;ctx.setTransform(w/480,0,0,h/270,0,0);drawScene(ctx);
 }

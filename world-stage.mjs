@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {Flight} from './flight.mjs';
 import {planFlight} from './flight-route.mjs';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {TransformControls} from 'three/addons/controls/TransformControls.js';
@@ -67,6 +68,8 @@ class WorldStage{
  c.addEventListener('wheel',e=>{if(this.playing&&this.mode==='third'){this.distance=T.MathUtils.clamp(this.distance+Math.sign(e.deltaY),1,60);e.preventDefault()}},{passive:false});
  for(const type of ['keydown','keyup'])document.addEventListener(type,e=>{if(type==='keyup'){this.keys.delete(e.code);return}
  if(e.target.matches('input,select,textarea')||e.target.closest('dialog')||document.querySelector('dialog[open]')||e.repeat&&!this.keys.has(e.code))return;
+ if(this.playing&&this.flight&&!e.repeat)this.flight.key(e.code);
+ if(this.flight?.active&&['KeyW','KeyS','KeyA','KeyD','Space'].includes(e.code))e.preventDefault();
  this.keys.add(e.code)});
  window.addEventListener('blur',()=>this.keys.clear());
  }
@@ -98,7 +101,7 @@ class WorldStage{
  reset(space){if(document.pointerLockElement===this.canvas)document.exitPointerLock();this.gizmo.detach();
  for(const n of [...this.nodes.values()])this.remove(n);for(const e of this.effects){e.mesh.removeFromParent();dispose(e.mesh)}this.effects=[];
  this.clearBatches();this.physics?.free();this.physics=null;this.playing=false;this.previousTarget=null;this.target=null;this.player=null;this.debugLines?.removeFromParent();this.acc=0;this.keys.clear();
- this.mode=space.camera;this.distance=space.distance;this.sensitivity=1;this.pitch=.28;this.yaw=0;
+ this.flight=null;this.mission=space.mission;this.mode=space.camera;this.distance=space.distance;this.sensitivity=1;this.pitch=.28;this.yaw=0;
  this.scene.background.set(space.sky);this.scene.fog=null;this.ambient.color.set(0xe5f5ff);this.ambient.intensity=1.7;this.sun.intensity=2.4;
  if(this.editorPose){this.camera.position.copy(this.editorPose.eye);this.orbit.target.copy(this.editorPose.target);this.editorPose=null}
  if(space.eye&&space.look){this.camera.position.fromArray(space.eye);this.orbit.target.fromArray(space.look)}
@@ -120,6 +123,20 @@ class WorldStage{
  }).catch(e=>this.ui.error(e.message));
  }else if(n.config.shape!=='group'){const mesh=new T.Mesh(geometry(n.config.shape),new T.MeshStandardMaterial({color:n.config.color,metalness:n.config.metal,roughness:n.config.rough,side:n.config.shape==='terrain'?T.DoubleSide:T.FrontSide}));
  mesh.castShadow=mesh.receiveShadow=true;n.mesh=mesh;root.add(mesh)}
+ if(n.config.role==='gate'){
+  n.mesh.geometry.dispose();n.mesh.geometry=new T.TorusGeometry(2,.095,12,56);
+  n.mesh.material.emissive.set('#265448');
+ }
+ if(n.config.role==='resident'||n.config.role==='pilot'){
+  const head=new T.Mesh(new T.SphereGeometry(.38,16,12),new T.MeshStandardMaterial({color:'#e4ae82'}));
+  head.position.y=.43;head.scale.y=.45;root.add(head);
+ }
+ if(n.config.role==='drone'){
+  for(const x of [-.54,.54])for(const z of [-.62,.62]){
+   const rotor=new T.Mesh(new T.CylinderGeometry(.32,.32,.14,18),new T.MeshStandardMaterial({color:'#162f42'}));
+   rotor.position.set(x,.5,z);root.add(rotor);
+  }
+ }
  this.transform(n);return n;
  }
  transform(n){const {a,root}=n;root.position.copy(pos(a));root.rotation.set((a.modelPitch||0)*rad,(a.modelYaw||0)*rad,(a.modelRoll||0)*rad,'YXZ');
@@ -157,7 +174,13 @@ class WorldStage{
  if(n.root.parent!==(parent||this.scene))(parent||this.scene).add(n.root)}
  }
  async begin(){await ready();if(!this.playing)return;if(!this.physics){this.physics=new R.World({x:0,y:-9.81,z:0});this.physics.timestep=1/60;
- for(const n of this.nodes.values())this.makeBody(n,n.config.body)}}
+ for(const n of this.nodes.values())this.makeBody(n,n.config.body);
+ const drone=[...this.nodes.values()].find(n=>n.config.role==='drone');
+ if(drone?.body?.isDynamic()){
+  drone.body.setGravityScale(0,true);drone.body.lockRotations(true,true);drone.body.enableCcd(true);
+  this.flight=new Flight(this,drone,this.mission);
+ }
+ }}
  start(){if(this.playing)return;this.editorPose={eye:this.camera.position.clone(),target:this.orbit.target.clone()};this.playing=true;this.gizmo.detach();this.begin().catch(e=>this.ui.error(e.message))}
  async command(type,p,a,body,signal){
  await this.begin();const n=this.nodes.get(a.id);if(!n||!this.playing||signal?.aborted)return;
@@ -311,12 +334,15 @@ class WorldStage{
   this.debugLines.geometry.setAttribute('color',new T.BufferAttribute(colors,4));this.debugLines.visible=true;
  }
  step(dt){
+ if(this.flight?.active)this.flight.step(dt);
  for(const n of this.nodes.values()){
  const {a,body,player}=n;if(!body)continue;
  const position=n.root.getWorldPosition(v());if(position.distanceToSquared(body.translation())>1e-8)body.setTranslation(position,true);
  const rot=n.root.getWorldQuaternion(new T.Quaternion());if(1-Math.abs(rot.dot(body.rotation()))>1e-6)body.setRotation(rot,true);
  let direction,speed;
- if(player&&this.player===n){
+ if(player&&this.player===n&&this.flight?.active){
+  body.setLinvel({x:0,y:body.linvel().y,z:0},true);
+ }else if(player&&this.player===n){
  const ray=new R.Ray(body.translation(),{x:0,y:-1,z:0}),half=n.root.scale.y*.5;
  const hit=this.physics.castRayAndGetNormal(ray,half+.12,false,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,n.collider,body);
  const grounded=!!hit&&hit.normal.y>.55&&body.linvel().y<.85,walk=player.walk,k=this.keys;
@@ -344,7 +370,8 @@ class WorldStage{
  this.physics.step();
  for(const n of this.nodes.values())if(n.config.pursuit&&n.collider&&this.player?.collider&&this.ui.round?.()===1)this.physics.contactPair(n.collider,this.player.collider,manifold=>{if(manifold.numContacts())n.pursuitContact=this.player.a.id});
  for(const n of this.nodes.values())if(n.body){const pt=v().copy(n.body.translation());n.root.parent.worldToLocal(pt);place(n.a,pt);n.root.position.copy(pt);
- if(n.body.isDynamic()&&!n.player&&!n.chase){const q=new T.Quaternion().copy(n.body.rotation());n.root.quaternion.copy(n.root.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q));
+ if(n===this.flight?.drone&&this.flight.active)n.root.rotation.set(0,this.yaw,this.flight.bank,'YXZ');
+ if(n.body.isDynamic()&&!n.player&&!n.chase&&n!==this.flight?.drone){const q=new T.Quaternion().copy(n.body.rotation());n.root.quaternion.copy(n.root.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q));
  n.a.modelPitch=n.root.rotation.x/rad;n.a.modelYaw=n.root.rotation.y/rad;n.a.modelRoll=n.root.rotation.z/rad}
  if(n.player&&n.a.y < -600){place(n.a,n.spawn);n.body.setTranslation(n.spawn,true);n.body.setLinvel(v(),true)}}
  }

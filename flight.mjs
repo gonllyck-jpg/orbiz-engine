@@ -1,0 +1,85 @@
+import * as T from 'three';
+const up=new T.Vector3(0,1,0);
+export class Flight {
+ constructor(stage,drone,mission){
+  this.stage=stage;
+  this.drone=drone;
+  this.mission=mission;
+  this.gates=[...stage.nodes.values()].filter(n=>n.config.role==='gate');
+  this.recordKey='orbiz-course:'+this.gates.map(n=>n.spawn.toArray().join(',')).join('/');
+  try{this.best=Number(localStorage.getItem(this.recordKey))||0}catch{}
+  this.active=false;
+  this.reset();
+ }
+ reset(){
+  const {drone,stage}=this;
+  drone.body.setTranslation(drone.spawn,true);
+  drone.root.position.copy(drone.spawn);
+  Object.assign(drone.a,{x:drone.spawn.x*12,y:drone.spawn.y*12,modelDepth:drone.spawn.z*12,modelRoll:0,modelYaw:0});
+  stage.previousTarget=null;
+  drone.body.setLinvel(new T.Vector3(),true);
+  this.elapsed=0;this.next=0;this.finished=false;
+  this.last=drone.spawn.clone();
+  this.bank=0;this.heading=0;this.lastYaw=0;
+  if(this.active){stage.yaw=0;stage.pitch=.12}
+  this.gates.forEach((g,i)=>g.mesh.material.color.set(i?'#c27945':'#63ffde'));
+ }
+ key(code){
+  const {stage,drone}=this;
+  if(!stage.player)return;
+  if(code==='KeyR'){this.reset();return}
+  if(code==='KeyE'){
+   if(!this.active&&stage.player.root.position.distanceTo(drone.root.position)>2.8)return;
+   this.active=!this.active;
+   stage.keys.clear();
+   stage.target=this.active?drone:stage.player;
+   stage.mode=this.active?'first':'third';
+   stage.yaw=this.active?this.heading:0;stage.pitch=.12;
+   stage.previousTarget=null;
+   drone.body.setLinvel(new T.Vector3(),true);
+   stage.capturePointer();
+  }
+  if(!this.active)return;
+  if(code==='KeyV')stage.mode=stage.mode==='first'?'third':'first';
+  if(code==='KeyT'&&!this.mission){this.racing=!this.racing;this.reset()}
+ }
+ step(dt){
+  const {stage,drone}=this;
+  const keys=stage.keys;
+  const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
+  const move=new T.Vector3(axis('KeyD','KeyA'),0,axis('KeyS','KeyW')).normalize().multiplyScalar(9).applyAxisAngle(up,stage.yaw);
+  move.y=(Number(keys.has('Space'))-Number(keys.has('ControlLeft')||keys.has('ControlRight')))*5;
+  const velocity=new T.Vector3().copy(drone.body.linvel());
+  velocity.lerp(move,1-Math.exp(-dt*(move.lengthSq()?5:7)));
+  if(velocity.lengthSq()<.0004)velocity.setScalar(0);
+  drone.body.setLinvel(velocity,true);
+  const turn=(stage.yaw-this.lastYaw)/dt;
+  this.lastYaw=stage.yaw;
+  this.bank=T.MathUtils.damp(this.bank,T.MathUtils.clamp(turn*.16-axis('KeyD','KeyA')*.17,-.55,.55),7,dt);
+  this.heading=stage.yaw;
+  drone.a.modelRoll=T.MathUtils.radToDeg(this.bank);
+  drone.a.modelYaw=T.MathUtils.radToDeg(stage.yaw);
+  if(this.finished||!(this.racing||this.mission))return;
+  this.elapsed+=dt;
+  const gate=this.gates[this.next];
+  if(!gate)return;
+  const now=drone.root.position,center=gate.root.position;
+  const crossed=(this.last.z-center.z)*(now.z-center.z)<=0&&this.last.z!==now.z;
+  this.last.copy(now);
+  if(this.mission?now.distanceTo(center)>1.65:!crossed||Math.hypot(now.x-center.x,now.y-center.y)>1.65)return;
+  gate.mesh.material.color.set('#65df83');
+  this.next++;
+  if(this.mission)this.restore?.(this.next);
+  if(this.next<this.gates.length){this.gates[this.next].mesh.material.color.set('#63ffde');return}
+  this.finished=true;
+  if(!this.best||this.elapsed<this.best){
+   this.best=this.elapsed;
+   try{localStorage.setItem(this.recordKey,String(this.best))}catch{}
+  }
+ }
+ get status(){
+  if(!this.active)return this.stage.player?.root.position.distanceTo(this.drone.root.position)<=2.8?'E · Сесть за пульт':'Подойдите к дрону · R — вернуть на площадку';
+  if(!this.racing&&!this.mission)return 'Свободный полёт · T — трасса';
+  return [this.finished?'Финиш':this.next+' / '+this.gates.length,this.elapsed.toFixed(1)+' с','Рекорд '+(this.best?this.best.toFixed(1)+' с':'—')].join(' · ');
+ }
+}

@@ -128,3 +128,8 @@
 #tour:not([hidden]){position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:30;width:min(670px,calc(100% - 24px));margin:0;box-shadow:0 6px 26px #0005}.stage-wrap:fullscreen .speech{font-size:clamp(15px,2.4vmin,30px);line-height:1.25;max-width:min(38vw,460px)}.stage-wrap:fullscreen .watch{font-size:clamp(13px,1.9vmin,23px)}.stage-wrap:fullscreen #stageQuestion{font-size:clamp(16px,2.4vmin,28px)}:root[data-player] #worldTargets{display:none}
 
 #fullscreenDebug{display:none}.stage-wrap:fullscreen:not(.clean-game) #fullscreenDebug{position:absolute;z-index:6;left:8px;top:8px;display:flex;flex-wrap:wrap;gap:4px}:root[data-player] #fullscreenDebug{display:none}
+#flightStatus,#gameHelp {position:absolute;z-index:4;background:#132335eb;color:white;border-radius:7px;padding:7px 10px;font:14px/1.35 "Segoe UI",sans-serif;max-width:48%;overflow-wrap:anywhere}
+#flightStatus{right:10px;top:10px;pointer-events:none}
+#gameHelp{left:10px;bottom:10px;pointer-events:auto}
+#gameHelp summary{cursor:pointer}
+#gameHelp p{margin:6px 0}

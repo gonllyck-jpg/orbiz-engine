@@ -34,7 +34,7 @@ containers.add('contact3');containers.add('near3');
 function worldObject(raw={}){
  const shape=Object.hasOwn(worldShapes,raw.shape)?raw.shape:'box';
  const bounded=(v,d,min,max)=>Number.isFinite(+v)?limit(+v,min,max):d;
- return {shape,color:/^#[0-9a-f]{6}$/i.test(raw.color)?raw.color:'#729eae',
+ return {shape,...(['drone','gate','resident','pilot','window'].includes(raw.role)?{role:raw.role}:{}),color:/^#[0-9a-f]{6}$/i.test(raw.color)?raw.color:'#729eae',
   scale:['x','y','z'].map((_,i)=>bounded(raw.scale?.[i],1,.025,150)),
   body:Object.hasOwn(bodyTypes,raw.body)?raw.body:'fixed',parent:String(raw.parent||'').slice(0,90),
   ...(raw.utility===true?{utility:true}:{}),
@@ -44,7 +44,7 @@ function worldObject(raw={}){
   metal:bounded(raw.metal,.04,0,1),rough:bounded(raw.rough,.72,0,1)};
 }
 function worldSettings(raw={}){
- const vector=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)?v.map(n=>limit(n,-10000,10000)):null;return {eye:vector(raw.eye),look:vector(raw.look),projection:raw.projection==='ortho'?'ortho':'perspective',
+ const vector=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)?v.map(n=>limit(n,-10000,10000)):null;return {...(raw.mission==='signal'?{mission:'signal'}:{}),eye:vector(raw.eye),look:vector(raw.look),projection:raw.projection==='ortho'?'ortho':'perspective',
  camera:Object.hasOwn(cameraModes,raw.camera)?raw.camera:'third',
  distance:limit(Number(raw.distance)||7,.5,80),sky:/^#[0-9a-f]{6}$/i.test(raw.sky)?raw.sky:'#b8d9e7'};
 }
