@@ -157,7 +157,8 @@ function drawDisplay(t){
   renderWatchers();stageInfo(view);const targets=$('worldTargets');const label=runtime.active&&view?.player?'Игрок: '+view.player.a.name+(view.target?' · Камера: '+view.target.a.name:''):'';
   if(targets.textContent!==label)targets.textContent=label;return
  }
- stageInfo(null);const c=$('stage'),w=Math.max(1,Math.round(c.clientWidth*settings.ratio)),h=Math.max(1,Math.round(c.clientHeight*settings.ratio));
+ stageInfo(null);if((document.fullscreenElement||$('stageWrap').classList.contains('large-window'))&&['high','ultra'].includes(settings.quality))settings.ratio=Math.max(settings.ratio,Math.min(2,2400/Math.max(1,$('stage').clientWidth)));
+ const c=$('stage'),w=Math.max(1,Math.round(c.clientWidth*settings.ratio)),h=Math.max(1,Math.round(c.clientHeight*settings.ratio));
  if(c.width!==w||c.height!==h){c.width=w;c.height=h}c.style.imageRendering=settings.filter==='pixel'?'pixelated':'auto';
  const ctx=c.getContext('2d');ctx.orbizFilter=settings.filter;ctx.setTransform(w/480,0,0,h/270,0,0);drawScene(ctx);
 }

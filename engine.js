@@ -156,7 +156,7 @@ function validated(data){
  const order=new Set([current,...scenes].map(scene=>scene.sceneKey)),sceneOrder=[];
  if(Array.isArray(data.sceneOrder))for(const key of data.sceneOrder.slice(0,20))if(order.delete(key))sceneOrder.push(key);
  sceneOrder.push(...order);
- return {version:1,id:uid(),hud:['large','off'].includes(data.hud)?data.hud:'normal',hudNames:text(data.hudNames,512),mode:data.mode==='3d'?'3d':'2d',assetScope:data.assetScope==='project'?'project':'all',title:/^orbiz$/i.test(data.title)?ORBIZ:text(data.title,64)||'Мой проект',...current,scenes,sceneOrder,customAssets,sounds,...(data.mode==='3d'&&data.space?{space:worldSettings(data.space)}:{}),
+ return {version:1,id:uid(),...(typeof data.cover==='string'&&data.cover.length<700000&&/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/]+=*$/.test(data.cover)?{cover:data.cover}:{}),hud:['large','off'].includes(data.hud)?data.hud:'normal',hudNames:text(data.hudNames,512),mode:data.mode==='3d'?'3d':'2d',assetScope:data.assetScope==='project'?'project':'all',title:/^orbiz$/i.test(data.title)?ORBIZ:text(data.title,64)||'Мой проект',...current,scenes,sceneOrder,customAssets,sounds,...(data.mode==='3d'&&data.space?{space:worldSettings(data.space)}:{}),
   removedAssets:Array.isArray(data.removedAssets)?[...new Set(data.removedAssets.filter(id=>Object.keys(assetKinds).some(kind=>assets(kind,customAssets).some(v=>v.id===id))))]:[]};
 }
 

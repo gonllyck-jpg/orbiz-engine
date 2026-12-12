@@ -147,3 +147,11 @@
 #workspace :is(.panel-title,.asset-label){font-weight:600;letter-spacing:normal}
 #workspace .primary{background:#1267c2;color:white}
 #roundRetry{position:absolute;z-index:6;left:50%;bottom:16%;transform:translateX(-50%);pointer-events:auto}
+:root[data-player] :is(#run,#stop,#gfxSettings,#fpsValue){display:none!important}
+:root .stage-wrap.large-window{position:fixed!important;inset:0!important;z-index:5000!important;width:100vw!important;height:100dvh!important;max-width:none!important;display:grid;place-items:center;background:#101721}
+.large-window #gameFrame{width:min(100vw,177.77778dvh);height:min(100dvh,56.25vw)}
+.large-window #gameFrame canvas{width:100%;height:100%}
+.stage-wrap.large-window:not(.clean-game) #fullscreenDebug{display:flex;position:absolute;top:8px;left:8px;gap:4px;z-index:10}
+.stage-wrap.clean-game:is(:fullscreen,.large-window) #exitCleanPlay{display:block;position:absolute;z-index:5;inset:8px auto auto 8px;opacity:.72}
+.stage-wrap.large-window .speech{font-size:clamp(15px,2.4vmin,30px)}
+#gameFrame #watchers .watch{width:fit-content;max-width:100%}

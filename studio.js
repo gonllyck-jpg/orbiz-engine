@@ -376,10 +376,22 @@ $('rename').onclick=rename;$('closeDialog').onclick=()=>$('dialog').close();$('d
 $('addSprite').onclick=pickSprite;$('run').onclick=()=>{if(nativeWorld()&&runtime.active)lastWorldProject='';runtime.start(p);if(p.space?.mission==='escape')try{runtime.variables.set('Рекорд',Math.max(+runtime.variables.get('Рекорд')||0,+localStorage.getItem('orbiz-escape-best')||0))}catch{}const stage=$(nativeWorld()?'worldCanvas':'stage');stage.focus({preventScroll:true});if(nativeWorld()&&p.sprites.some(a=>a.world?.pursuit))worldView?.capturePointer()};$('stop').onclick=()=>runtime.reset(p);
 $('viewToggle').onclick=()=>{if(worldView?.playing)worldView.mode=worldView.mode==='first'?'third':'first';else if(nativeWorld()){$('worldProjection').selectedIndex=1-$('worldProjection').selectedIndex;$('worldProjection').dispatchEvent(new Event('change'))}};
 document.querySelectorAll('[data-stage-action]').forEach(button=>button.onclick=()=>$(button.dataset.stageAction).click());
-$('cleanPlay').onclick=()=>openCleanGame();$('exitCleanPlay').onclick=()=>document.fullscreenElement&&document.exitFullscreen();
-async function openCleanGame(){const wrap=$('stageWrap');try{wrap.classList.add('clean-game');await wrap.requestFullscreen();if(!runtime.active)$('run').click()}catch{wrap.classList.remove('clean-game');toast('Полный экран недоступен в этом окне')}}
+$('cleanPlay').onclick=()=>openCleanGame();$('exitCleanPlay').onclick=()=>toggleScreen();
+if(playingFile){
+ const launch=actionButton('Играть',()=>{if(!$('run').disabled){$('run').click();launch.textContent='Начать заново'}},'primary');
+ $('cleanPlay').before(launch);
+}
+async function toggleScreen(clean=false){
+ const wrap=$('stageWrap');
+ if(document.fullscreenElement)return document.exitFullscreen();
+ if(wrap.classList.contains('large-window')){wrap.classList.remove('large-window','clean-game');clearGameInput();return}
+ wrap.classList.toggle('clean-game',clean);
+ try{await wrap.requestFullscreen()}catch{wrap.classList.add('large-window')}
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('stageWrap').classList.contains('large-window'))toggleScreen()});
+async function openCleanGame(){await toggleScreen(true);if(!runtime.active)$('run').click()}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)$('stageWrap').classList.remove('clean-game')});
-$('expand').onclick=async()=>{try{if(!document.fullscreenElement)await $('stageWrap').requestFullscreen();else await document.exitFullscreen()}catch{toast('Полный экран недоступен в этом окне')}};
+$('expand').onclick=()=>toggleScreen();
 $('undo').onclick=()=>undoRedo(true);$('redo').onclick=()=>undoRedo(false);
 $('projectAssetsOnly').onclick=()=>{p.assetScope='project';renderLibrary();persist()};
 $('builtinAssetsOnly').onclick=()=>{p.assetScope='all';renderLibrary();persist()};
