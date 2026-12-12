@@ -77,9 +77,9 @@ export class Flight {
    .normalize().multiplyScalar(9).applyAxisAngle(up,stage.yaw);
   if(manual)move.y=(Number(keys.has('Space'))-Number(down))*5;
   const velocity=new T.Vector3().copy(drone.body.linvel());
-  const forward=velocity.x*Math.sin(stage.yaw)+velocity.z*Math.cos(stage.yaw);
-  const thrust=axis('KeyW','KeyS');
-  this.tilt=T.MathUtils.damp(this.tilt,T.MathUtils.clamp(-thrust*.32-forward*.016,-.38,.38),8,dt);
+  const longitudinalSpeed=velocity.x*Math.sin(stage.yaw)+velocity.z*Math.cos(stage.yaw);
+
+  this.tilt=T.MathUtils.damp(this.tilt,T.MathUtils.clamp(-forward*.32-longitudinalSpeed*.016,-.38,.38),8,dt);
   const rpm=32+Math.min(14,velocity.length()*1.45)+Math.max(0,move.y);
   for(const {rotor,trail,spin} of drone.rotors||[]){
    rotor.rotation.y+=spin*rpm*dt;
