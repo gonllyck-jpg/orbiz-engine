@@ -303,6 +303,59 @@ class WorldStage{
   const matches=[...this.nodes.values()].filter(n=>n.a.name===ref);
   return matches.length===1?matches[0]:null;
  }
+ kitSite(x,z,halfX,halfZ){
+  this.scene.updateMatrixWorld(true);
+  const occupied=[];
+  for(const {root,config} of this.nodes.values()){
+   if(root.parent!==this.scene||!root.visible||['terrain','plane'].includes(config.shape))continue;
+   const b=new T.Box3().setFromObject(root);
+   if(!b.isEmpty()&&b.max.y>.04&&b.min.y<4)occupied.push(b)
+  }
+  const free=(x,z)=>!occupied.some(b=>x+halfX+.15>b.min.x&&x-halfX-.15<b.max.x&&z+halfZ+.15>b.min.z&&z-halfZ-.15<b.max.z);
+  if(free(x,z))return [x,z];
+  for(let i=1;i<=48;i++){
+   const d=i*.5;
+   for(const [a,b] of [[d,0],[-d,0],[0,d],[0,-d],[d,d],[-d,d],[d,-d],[-d,-d]])
+    if(free(x+a,z+b))return [x+a,z+b]
+  }
+  return null
+ }
+ frameObjects(ids,direction){
+  const box=new T.Box3();
+  for(const id of ids){
+   const root=this.nodes.get(id)?.root;
+   if(root){root.updateWorldMatrix(true,true);box.expandByObject(root)}
+  }
+  if(box.isEmpty())return false;
+  const center=box.getCenter(v()),radius=Math.max(.2,box.getSize(v()).length()/2);
+  const cam=this.camera,aspect=this.canvas.clientWidth/Math.max(1,this.canvas.clientHeight);
+  const axis=direction?v(...direction):cam.position.clone().sub(this.orbit.target);
+  if(!axis.lengthSq())axis.set(1,1,1);
+  const half=Math.atan(Math.tan(this.perspective.fov*rad/2)*Math.min(1,aspect));
+  if(cam.isOrthographicCamera)cam.zoom=8*Math.min(1,aspect)/(radius*1.14);
+  cam.position.copy(center).addScaledVector(axis.normalize(),radius*1.14/Math.sin(half));
+  this.orbit.target.copy(center);cam.updateProjectionMatrix();this.orbit.update();
+  this.ui.savePose(cam.position.toArray(),center.toArray());return true
+ }
+ floorPosition(id,excluded){
+  const root=this.nodes.get(id)?.root;if(!root)return;
+  this.scene.updateMatrixWorld(true);
+  const box=new T.Box3().setFromObject(root);if(box.isEmpty())return;
+  const point=box.getCenter(v());point.y=box.min.y+.005;
+  const ray=new T.Raycaster(point,v(0,-1,0));
+  const meshes=[];
+  for(const node of this.nodes.values()){
+   if(!node.root.visible||node.config.body!=='fixed'||excluded.has(node.a.id))continue;
+   node.root.traverseVisible(obj=>{if(obj.isMesh&&obj.visible){
+    let owner=obj;while(owner&&!owner.userData.actor)owner=owner.parent;
+    if(owner===node.root)meshes.push(obj)
+   }});
+  }
+  const hit=ray.intersectObjects(meshes,false)[0];
+  if(!hit&&box.min.y<0)return;
+  const pos=root.getWorldPosition(v());pos.y+=(hit?.point.y??0)-box.min.y;
+  return root.parent.worldToLocal(pos).toArray()
+ }
  surfacePoint(id){
   const node=this.nodes.get(id);if(!node)return null;
   const point=node.root.getWorldPosition(v());point.y=500;
@@ -518,7 +571,7 @@ class WorldStage{
   a.needsUpdate=true
  }
  this.sync(actors,assets);if(playing&&!this.playing)this.start();this.orbit.enabled=!this.gizmo.dragging&&(!playing||this.mode==='free');
- this.grid.visible=this.axes.visible=!playing;if(!playing&&this.camera.isPerspectiveCamera)this.camera.fov=52;if(!playing&&this.gizmo.object?.userData.actor!==selected)this.select(selected);
+ this.grid.visible=this.axes.visible=!playing&&!this.hideGuides;if(!playing&&this.camera.isPerspectiveCamera)this.camera.fov=52;if(!playing&&this.gizmo.object?.userData.actor!==selected)this.select(selected);
  if(playing&&!paused){this.acc=Math.min((this.acc||0)+dt,.2);while(this.physics&&this.acc>=1/60){if(this.target)this.previousTarget=this.target.root.getWorldPosition(v());this.step(1/60);this.acc-=1/60}
  for(const n of this.nodes.values())n.mixer?.update(dt);this.follow(dt);
  for(const e of [...this.effects]){e.age+=dt;const p=e.mesh.geometry.attributes.position;

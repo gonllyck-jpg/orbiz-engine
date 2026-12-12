@@ -164,3 +164,19 @@
 #gameFrame #watchers .watch{width:fit-content;max-width:100%}
 html:has(.stage-wrap.large-window),body:has(.stage-wrap.large-window){overflow:hidden}
 #flightStatus{white-space:pre-line;font-variant-numeric:tabular-nums}
+#kitCommands{display:inline-flex;align-items:center;gap:5px;font:inherit;white-space:nowrap;padding:.3em .55em}
+[data-player] #kitCommands{display:none}
+#kitCommands .i{width:15px;height:15px}
+#worldBar #kitSnap[aria-pressed=true]{color:var(--accent);border-color:currentColor}
+.kit-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:10px}
+.kit-card,.kit-entry{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:11px;background:var(--sub)}
+.kit-card{display:grid;justify-items:center;gap:4px;padding:10px 6px;font-weight:600}
+.kit-card canvas{width:100%;height:auto;max-width:145px}
+.kit-list{display:grid;gap:3px;max-height:52vh;overflow:auto;padding:3px}
+.kit-list h3{margin:12px 8px 4px;color:var(--muted);font-size:12px;letter-spacing:.04em}
+.kit-entry,.kit-slot{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:9px 12px;text-align:left}
+.kit-entry{background:transparent;border-color:transparent;border-radius:7px}
+.kit-entry small,.kit-card small{color:var(--muted);font-size:12px;font-weight:400}
+.kit-entry:is(:hover,:focus-visible),.kit-card:is(:hover,:focus-visible){background:var(--sub);border-color:var(--accent)}
+.kit-slot>:first-child{margin-left:auto}
+@media(max-width:1050px){#kitCommands .i{display:none}}
