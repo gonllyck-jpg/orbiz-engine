@@ -31,3 +31,42 @@ function district(){
  return {...makeProject('FPV · Квартал','outpost',objects),mode:'3d',space:worldSettings({eye:[12,12,22],look:[0,2,-5],sky:'#a7cfe0'})};
 }
 templateProjects.unshift(['FPV · Квартал','Подойдите к дрону и нажмите E. Свободный полёт и трасса на время.','monitor',district]);
+function lastSignal(){
+ const project=district(),list=project.sprites;
+ project.title='Последний сигнал';project.sceneTitle='Перевал · после бури';
+ project.space=worldSettings({mission:'signal',eye:[3.6,7.4,9],look:[0,6,-6],sky:'#c78fa8'});
+ const add=(name,x,y,z,scale,color,role,shape='box')=>{
+  const a=primitive(shape,name,x,y,z,scale,color);list.push(a);
+  if(role)Object.assign(a.world,{role,body:'off'});return a;
+ };
+ const relays=[[0,6,-4],[5,8,-11],[-5,6,-20],[0,10,-29]];
+ let i=0;
+ for(const a of list){
+  if(['Площадка','Пилот','Квадрокоптер'].includes(a.name))a.y+=60;
+  if(a.world.role==='gate'){
+   const [x,y,z]=relays[i];a.name=i===3?'Башня связи':'Ретранслятор '+(i+1);
+   Object.assign(a,{x:x*12,y:y*12,modelDepth:z*12});i++;
+  }
+  if(a.world.role==='window')a.world.color='#294062';
+  if(a.name==='Карниз')a.world.color='#dfe5fd';
+  if(a.name==='Дом')a.world.color=['#394970','#5a567b','#734d6c'][Math.abs(Math.floor(a.modelDepth/120))%3];
+  if(a.name==='Площадь')a.world.color='#536b88';
+ }
+ project.sprites=list.filter(a=>!['Арка','Опора'].includes(a.name));
+ const start=list.length;
+ add('Почта',0,2.5,6,[8,5,9],'#405579');
+ add('Снег на крыше',0,4.96,6,[8.25,.08,9.25],'#dceaff');
+ for(let k=0;k<12;k++){
+  const h=14+(k*17)%19;
+  add('Снежный хребет',k*9-49,h/2-2,-44-k%3*6,[24,h,27],k%2?'#525781':'#71638c','ridge');
+ }
+ for(const [x,y,z] of relays){
+  add('Мачта',x,(y-2)/2,z,[.35,y-2,.35],'#253a5e',null,'cylinder');
+  add('Передатчик',x,y-2.2,z,[1.5,.4,.8],'#fba457');
+ }
+ for(const x of [-1.6,1.6])add('Башня · опора',x,4,-30,[.5,8,.5],'#324263');
+ for(let j=0;j<4;j++)add('Башня · ярус',0,j*2+1,-30,[3.5,.4,1.4],'#feb574');
+ for(const x of [-7,7])for(const z of [-16,-25])add('Подстанция',x,1.8,z,[4,3.6,4],'#344261');
+ project.sprites.push(...list.slice(start));return project;
+}
+templateProjects.unshift(['Последний сигнал','После бури восстановите связь в горном городе. Три ретранслятора и башня.','monitor',lastSignal]);

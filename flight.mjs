@@ -22,7 +22,27 @@ export class Flight {
   this.last=drone.spawn.clone();
   this.bank=0;this.heading=0;this.lastYaw=0;
   if(this.active){stage.yaw=0;stage.pitch=.12}
+  if(this.mission)this.restore(0);
   this.gates.forEach((g,i)=>g.mesh.material.color.set(i?'#c27945':'#63ffde'));
+ }
+ restore(count){
+  const messages=['Буря оборвала связь. Летите к бирюзовому кольцу.',
+   'Почта на связи! Второй узел правее, над синим домом.',
+   'Слышу вас… Третий передатчик слева, ниже крыш.',
+   'Мы здесь! Осталось подняться к большой башне.',
+   'Город снова на связи. Спасибо, пилот!'];
+  this.radio=messages[count]||'';
+  const windows=[...this.stage.nodes.values()].filter(n=>n.config.role==='window');
+  windows.forEach((n,i)=>{
+   const lit=i%4<count;
+   n.mesh.material.emissive.set(lit?'#ffc365':'#000000');
+   n.mesh.material.color.set(lit?'#ffe6ae':n.config.color);
+  });
+  if(count&&this.radio&&globalThis.speechSynthesis&&globalThis.SpeechSynthesisUtterance){
+   const line=new SpeechSynthesisUtterance(this.radio);
+   line.lang='ru-RU';line.rate=1.06;
+   speechSynthesis.speak(line);
+  }
  }
  key(code){
   const {stage,drone}=this;
@@ -69,7 +89,7 @@ export class Flight {
   if(this.mission?now.distanceTo(center)>1.65:!crossed||Math.hypot(now.x-center.x,now.y-center.y)>1.65)return;
   gate.mesh.material.color.set('#65df83');
   this.next++;
-  if(this.mission)this.restore?.(this.next);
+  if(this.mission)this.restore(this.next);
   if(this.next<this.gates.length){this.gates[this.next].mesh.material.color.set('#63ffde');return}
   this.finished=true;
   if(!this.best||this.elapsed<this.best){
@@ -78,7 +98,14 @@ export class Flight {
   }
  }
  get status(){
+  if(!this.active&&this.mission&&this.stage.player?.root.position.distanceTo(this.drone.root.position)>2.8)return 'После бури город без связи. W — к дрону, E — за пульт.';
   if(!this.active)return this.stage.player?.root.position.distanceTo(this.drone.root.position)<=2.8?'E · Сесть за пульт':'Подойдите к дрону · R — вернуть на площадку';
+  if(this.mission){
+   if(this.finished)return this.radio+' · '+this.elapsed.toFixed(1)+' с · R — повтор';
+   const diff=this.gates[this.next].root.position.clone().sub(this.drone.root.position).applyAxisAngle(up,-this.stage.yaw);
+   const guide=[Math.abs(diff.x)>1?(diff.x>0?'→':'←')+Math.round(Math.abs(diff.x))+' м':'',Math.abs(diff.z)>1?(diff.z>0?'назад ':'вперёд ')+Math.round(Math.abs(diff.z))+' м':'',Math.abs(diff.y)>1?(diff.y>0?'выше ':'ниже ')+Math.round(Math.abs(diff.y))+' м':''].filter(Boolean).join(' · ');
+   return this.next+'/3 · '+this.radio+' '+guide;
+  }
   if(!this.racing&&!this.mission)return 'Свободный полёт · T — трасса';
   return [this.finished?'Финиш':this.next+' / '+this.gates.length,this.elapsed.toFixed(1)+' с','Рекорд '+(this.best?this.best.toFixed(1)+' с':'—')].join(' · ');
  }

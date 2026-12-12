@@ -143,7 +143,7 @@ function stageInfo(view){
  info.hidden=!flying;
  if(flying)info.textContent=flying.status;
  help.hidden=!flying;
- if(flying)help.querySelector('p').textContent='WASD — движение · E — пульт / пилот · мышь — обзор · пробел / Ctrl — высота · V — вид · R — сброс · T — гонка';
+ if(flying)help.querySelector('p').textContent='WASD — движение · E — пульт / пилот · мышь — обзор · пробел / Ctrl — высота · V — вид · R — сброс'+(flying.mission?' · Подлетите к центру каждого кольца':' · T — гонка');
 }
 function drawDisplay(t){
  requestAnimationFrame(drawDisplay);const elapsed=lastTick?Math.min((t-lastTick)/1000,.2):0;lastTick=t;

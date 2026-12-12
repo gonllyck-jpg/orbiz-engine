@@ -34,7 +34,7 @@ containers.add('contact3');containers.add('near3');
 function worldObject(raw={}){
  const shape=Object.hasOwn(worldShapes,raw.shape)?raw.shape:'box';
  const bounded=(v,d,min,max)=>Number.isFinite(+v)?limit(+v,min,max):d;
- return {shape,...(['drone','gate','resident','pilot','window'].includes(raw.role)?{role:raw.role}:{}),color:/^#[0-9a-f]{6}$/i.test(raw.color)?raw.color:'#729eae',
+ return {shape,...(['drone','gate','resident','pilot','window','ridge'].includes(raw.role)?{role:raw.role}:{}),color:/^#[0-9a-f]{6}$/i.test(raw.color)?raw.color:'#729eae',
   scale:['x','y','z'].map((_,i)=>bounded(raw.scale?.[i],1,.025,150)),
   body:Object.hasOwn(bodyTypes,raw.body)?raw.body:'fixed',parent:String(raw.parent||'').slice(0,90),
   ...(raw.utility===true?{utility:true}:{}),

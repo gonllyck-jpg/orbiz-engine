@@ -131,6 +131,7 @@ class WorldStage{
  for(const part of this.parts||[]){part.removeFromParent();dispose(part)}this.parts=[];
  this.flight=null;this.mission=space.mission;this.mode=space.camera;this.distance=space.distance;this.sensitivity=1;this.pitch=.28;this.yaw=0;
  this.scene.background.set(space.sky);this.scene.fog=null;this.ambient.color.set(0xe5f5ff);this.ambient.intensity=1.7;this.sun.intensity=2.4;
+ if(this.mission==='signal'){this.scene.fog=new T.Fog(space.sky,30,95);this.ambient.color.set('#b2c7ff');this.sun.intensity=1.6}
  if(this.editorPose){this.camera.position.copy(this.editorPose.eye);this.orbit.target.copy(this.editorPose.target);this.editorPose=null}
  if(space.eye&&space.look){this.camera.position.fromArray(space.eye);this.orbit.target.fromArray(space.look)}
  this.projection(space.projection);this.orbit.enabled=true;this.orbit.update()}
@@ -151,6 +152,11 @@ class WorldStage{
  }).catch(e=>this.ui.error(e.message));
  }else if(n.config.shape!=='group'){const mesh=new T.Mesh(geometry(n.config.shape),new T.MeshStandardMaterial({color:n.config.color,metalness:n.config.metal,roughness:n.config.rough,side:n.config.shape==='terrain'?T.DoubleSide:T.FrontSide}));
  mesh.castShadow=mesh.receiveShadow=true;n.mesh=mesh;root.add(mesh)}
+ if(n.config.role==='ridge'){
+  n.mesh.geometry.dispose();n.mesh.geometry=new T.ConeGeometry(.5,1,7);n.mesh.material.flatShading=true;
+  const snow=new T.Mesh(new T.ConeGeometry(.145,.29,7),new T.MeshStandardMaterial({color:'#dceaff',flatShading:true}));
+  snow.position.y=.36;root.add(snow);
+ }
  if(n.config.role==='gate'){
   n.mesh.geometry.dispose();n.mesh.geometry=new T.TorusGeometry(2,.095,12,56);
   n.mesh.material.emissive.set('#265448');
